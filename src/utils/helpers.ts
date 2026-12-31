@@ -157,14 +157,14 @@ export function getCategoryName(category: string): string {
 /** Get category color */
 export function getCategoryColor(category: string): string {
   const colors: Record<string, string> = {
-    chest: 'bg-red-500',
-    back: 'bg-blue-500',
-    shoulders: 'bg-yellow-500',
-    arms: 'bg-purple-500',
-    legs: 'bg-green-500',
-    core: 'bg-orange-500',
-    cardio: 'bg-pink-500',
-    other: 'bg-gray-500',
+    chest: 'bg-[#d9464f]',
+    back: 'bg-[#55aef2]',
+    shoulders: 'bg-slate-500',
+    arms: 'bg-[#2f80d8]',
+    legs: 'bg-slate-400',
+    core: 'bg-slate-600',
+    cardio: 'bg-[#c6363f]',
+    other: 'bg-slate-500',
   };
   return colors[category] || 'bg-gray-500';
 }

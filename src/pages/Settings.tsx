@@ -45,9 +45,10 @@ export const Settings: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Settings</h1>
-        <p className="text-gray-500 dark:text-gray-400">Customize your Gym Tracker experience</p>
+      <div className="border-b border-[var(--sl-border)] pb-4">
+        <p className="sl-eyebrow">// System Config</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--sl-text)]">Settings</h1>
+        <p className="mt-0.5 text-sm text-[var(--sl-muted)]">Configure interface theme, units, goals, and local backups.</p>
       </div>
 
       {/* Appearance */}
@@ -188,14 +189,14 @@ export const Settings: React.FC = () => {
             </Button>
           </div>
 
-          <div className="pt-4 border-t border-gray-200 dark:border-gray-700">
-            <Button variant="outline" onClick={() => setShowResetConfirm(true)} icon={<AlertTriangle className="w-4 h-4" />} className="text-orange-600 border-orange-300 hover:bg-orange-50">
+          <div className="pt-4 border-t border-[var(--sl-border)]">
+            <Button variant="outline" onClick={() => setShowResetConfirm(true)} icon={<AlertTriangle className="w-4 h-4" />}>
               Reset Settings to Defaults
             </Button>
           </div>
 
-          <div className="pt-4 border-t border-gray-200 dark:border-gray-700">
-            <Button variant="outline" onClick={() => setShowClearConfirm(true)} icon={<Trash2 className="w-4 h-4" />} className="text-red-600 border-red-300 hover:bg-red-50">
+          <div className="pt-4 border-t border-[var(--sl-border)]">
+            <Button variant="danger" onClick={() => setShowClearConfirm(true)} icon={<Trash2 className="w-4 h-4" />}>
               Clear All Data
             </Button>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">

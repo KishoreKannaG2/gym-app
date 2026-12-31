@@ -260,13 +260,15 @@ export const Calendar: React.FC<CalendarProps> = ({ view = 'both' }) => {
 
       {/* Year Activity */}
       {(view === 'both' || view === 'year') && (
-      <Card padding="lg">
-        <div className="flex items-center justify-between mb-5">
+      <Card padding="lg" className="system-panel">
+        <div className="flex items-center justify-between mb-5 pb-3 border-b border-[var(--sl-border)]">
           <div>
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Year activity</h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400">{year} gym consistency</p>
+            <p className="sl-eyebrow">Annual Log</p>
+            <h3 className="mt-1 text-sm font-semibold uppercase tracking-[0.1em] text-[var(--sl-text)]">
+              {year} Attendance Matrix
+            </h3>
           </div>
-          <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{year}</span>
+          <span className="font-mono text-xs text-[var(--sl-muted)] tabular-nums">{totalThisYear} DAYS</span>
         </div>
         <div className="overflow-x-auto">
           <div className="min-w-[690px]">
@@ -277,7 +279,7 @@ export const Calendar: React.FC<CalendarProps> = ({ view = 'both' }) => {
               {monthLabels.map(({ label, column }) => (
                 <div
                   key={label}
-                  className="text-[10px] text-gray-500 dark:text-gray-400"
+                  className="font-mono text-[10px] uppercase text-[var(--sl-muted)]"
                   style={{ gridColumn: `${column} / span 3` }}
                 >
                   {label}
@@ -286,7 +288,7 @@ export const Calendar: React.FC<CalendarProps> = ({ view = 'both' }) => {
             </div>
             <div className="flex gap-3">
               <div
-                className="grid shrink-0 text-[10px] text-gray-500 dark:text-gray-400"
+                className="grid shrink-0 font-mono text-[10px] text-[var(--sl-muted)]"
                 style={{ gridTemplateRows: 'repeat(7, 12px)', rowGap: '3px' }}
               >
                 {['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map((label, index) => (
@@ -307,26 +309,26 @@ export const Calendar: React.FC<CalendarProps> = ({ view = 'both' }) => {
                   if (!item) return <div key={index} />;
                   const cellClass = item.isToday
                     ? item.isWorkout
-                      ? 'bg-green-500 ring-2 ring-blue-500 ring-offset-1 ring-offset-white dark:ring-offset-gray-900'
+                      ? 'bg-[#55aef2] ring-1 ring-[#e6edf5] ring-offset-1 ring-offset-[var(--sl-surface)]'
                       : item.isPlanned
-                        ? 'bg-amber-400 ring-2 ring-blue-500 ring-offset-1 ring-offset-white dark:ring-offset-gray-900'
-                        : 'bg-blue-500 ring-2 ring-blue-500 ring-offset-1 ring-offset-white dark:ring-offset-gray-900'
+                        ? 'bg-[#2a67a8] ring-1 ring-[#e6edf5] ring-offset-1 ring-offset-[var(--sl-surface)]'
+                        : 'bg-[#193b61] ring-1 ring-[#55aef2] ring-offset-1 ring-offset-[var(--sl-surface)]'
                     : item.isWorkout
-                      ? 'bg-green-500 dark:bg-green-400'
+                      ? 'bg-[#55aef2] dark:bg-[#55aef2]'
                       : item.isPlanned
-                        ? 'bg-amber-400 dark:bg-amber-500'
-                        : 'bg-gray-100 dark:bg-gray-800';
+                        ? 'bg-[#94bbe0] dark:bg-[#244e7d]'
+                        : 'bg-[#e3eaf2] dark:bg-[#101c2d]';
                   const label = item.isWorkout
-                    ? 'Went to gym'
+                    ? 'Session completed'
                     : item.isPlanned
-                      ? 'Gym planned'
+                      ? 'Session planned'
                       : item.isToday
                         ? 'Today'
-                        : 'No activity';
+                        : 'Rest / No log';
                   return (
                     <div
                       key={item.dateStr}
-                      className={cn('w-3 h-3 rounded-[3px] transition-colors', cellClass)}
+                      className={cn('w-3 h-3 rounded-[1px] transition-colors', cellClass)}
                       title={`${item.dateStr}: ${label}`}
                       aria-label={`${item.dateStr}: ${label}`}
                     />
@@ -336,22 +338,22 @@ export const Calendar: React.FC<CalendarProps> = ({ view = 'both' }) => {
             </div>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-5 mt-5 text-xs text-gray-500 dark:text-gray-400">
+        <div className="flex flex-wrap items-center gap-5 mt-5 font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--sl-muted)]">
           <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-[3px] bg-blue-500" />
+            <div className="w-3 h-3 rounded-[1px] bg-[#193b61] ring-1 ring-[#55aef2]" />
             <span>Today</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-[3px] bg-green-500" />
-            <span>Went to gym</span>
+            <div className="w-3 h-3 rounded-[1px] bg-[#55aef2]" />
+            <span>Cleared</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-[3px] bg-amber-400" />
-            <span>Gym planned</span>
+            <div className="w-3 h-3 rounded-[1px] bg-[#244e7d]" />
+            <span>Planned</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-[3px] bg-gray-100 dark:bg-gray-800" />
-            <span>No activity</span>
+            <div className="w-3 h-3 rounded-[1px] bg-[#e3eaf2] dark:bg-[#101c2d]" />
+            <span>No Log</span>
           </div>
         </div>
       </Card>

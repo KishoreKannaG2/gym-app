@@ -29,13 +29,14 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             ref={ref}
             id={inputId}
             className={cn(
-              'w-full rounded-lg border bg-white text-gray-900 placeholder-gray-400',
-              'transition-colors duration-200',
-              'focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent',
-              'disabled:bg-gray-100 disabled:cursor-not-allowed dark:bg-gray-800 dark:text-gray-100 dark:border-gray-600 dark:placeholder-gray-500',
-              icon ? 'pl-10' : 'px-4',
-              'py-2.5',
-              error ? 'border-red-500 focus:ring-red-500' : 'border-gray-300 dark:border-gray-600'
+              'w-full rounded-[2px] border bg-[var(--sl-surface-2)] text-[var(--sl-text)] placeholder-[var(--sl-muted)] text-sm',
+              'transition-colors duration-150',
+              'focus:outline-none focus:ring-1 focus:ring-[#55aef2] focus:border-[#55aef2]',
+              'disabled:opacity-50 disabled:cursor-not-allowed',
+              icon ? 'pl-10' : 'px-3.5',
+              'py-2',
+              error ? 'border-[#c6363f] focus:ring-[#e0525c]' : 'border-[var(--sl-border)]',
+              className
             )}
             aria-invalid={error ? 'true' : 'false'}
             aria-describedby={error ? `${inputId}-error` : helperText ? `${inputId}-helper` : undefined}

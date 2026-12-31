@@ -21,20 +21,25 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     children,
     ...props
   }, ref) => {
-    const baseStyles = 'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed';
+    const baseStyles =
+      'inline-flex items-center justify-center font-medium rounded-[2px] transition-colors duration-150 focus:outline-none focus:ring-1 focus:ring-[#55aef2] focus:ring-offset-1 focus:ring-offset-transparent disabled:opacity-45 disabled:cursor-not-allowed';
 
     const variants = {
-      primary: 'bg-blue-600 text-white hover:bg-blue-700 focus:ring-blue-500 shadow-sm',
-      secondary: 'bg-gray-100 text-gray-900 hover:bg-gray-200 focus:ring-gray-500 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600',
-      outline: 'border-2 border-gray-300 text-gray-700 hover:bg-gray-50 focus:ring-gray-500 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800',
-      ghost: 'text-gray-700 hover:bg-gray-100 focus:ring-gray-500 dark:text-gray-300 dark:hover:bg-gray-800',
-      danger: 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-500 shadow-sm',
+      primary: 'system-button-primary',
+      secondary:
+        'bg-[#e6edf5] text-[#0f172a] border border-[#c3d0e0] hover:bg-[#d7e2ef] dark:bg-[#111d2f] dark:text-[#e6edf5] dark:border-[#243954] dark:hover:bg-[#182942]',
+      outline:
+        'border border-[#b9c8db] text-[#1e324a] hover:bg-[#eaf1f8] hover:border-[#1d6eb8] dark:border-[#223751] dark:text-[#b9cde3] dark:hover:bg-[#101c2e] dark:hover:border-[#55aef2] dark:hover:text-[#edf5fc]',
+      ghost:
+        'text-[#465b73] hover:bg-[#e8eff7] hover:text-[#0f172a] dark:text-[#8fa3bd] dark:hover:bg-[#101c2e] dark:hover:text-[#edf5fc]',
+      danger:
+        'bg-[#3b1218] text-[#ffd4d8] border border-[#c6363f] hover:bg-[#521720] hover:border-[#e0525c] tracking-wide uppercase font-semibold',
     };
 
     const sizes = {
-      sm: 'px-3 py-1.5 text-sm gap-1.5',
-      md: 'px-4 py-2 text-base gap-2',
-      lg: 'px-6 py-3 text-lg gap-2.5',
+      sm: 'px-3 py-1.5 text-xs gap-1.5',
+      md: 'px-4 py-2 text-sm gap-2',
+      lg: 'px-5 py-2.5 text-sm gap-2',
     };
 
     return (

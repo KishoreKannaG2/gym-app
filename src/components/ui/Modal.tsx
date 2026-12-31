@@ -73,7 +73,7 @@ export const Modal: React.FC<ModalProps> = ({
       aria-describedby={description ? 'modal-description' : undefined}
     >
       <div
-        className="fixed inset-0 bg-black/50 transition-opacity"
+        className="fixed inset-0 bg-black/70 backdrop-blur-[2px] transition-opacity"
         aria-hidden="true"
         onClick={closeOnOverlayClick ? onClose : undefined}
       />
@@ -82,20 +82,20 @@ export const Modal: React.FC<ModalProps> = ({
           ref={modalRef}
           tabIndex={-1}
           className={cn(
-            'relative w-full bg-white dark:bg-gray-800 rounded-xl shadow-xl transform transition-all',
+            'relative w-full sl-modal-panel sl-reticle transform transition-all',
             sizes[size]
           )}
         >
           {(title || showCloseButton) && (
-            <div className="flex items-start justify-between p-6 border-b border-gray-200 dark:border-gray-700">
+            <div className="flex items-start justify-between p-5 border-b border-[var(--sl-border)]">
               <div>
                 {title && (
-                  <h2 id="modal-title" className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                  <h2 id="modal-title" className="text-sm font-semibold uppercase tracking-[0.12em] text-[var(--sl-text)]">
                     {title}
                   </h2>
                 )}
                 {description && (
-                  <p id="modal-description" className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                  <p id="modal-description" className="mt-1 text-xs text-[var(--sl-muted)]">
                     {description}
                   </p>
                 )}
@@ -103,15 +103,15 @@ export const Modal: React.FC<ModalProps> = ({
               {showCloseButton && (
                 <button
                   onClick={onClose}
-                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
+                  className="text-[var(--sl-muted)] hover:text-[var(--sl-text)] transition-colors p-1 rounded-[2px] hover:bg-[var(--sl-surface-2)]"
                   aria-label="Close modal"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               )}
             </div>
           )}
-          <div className="p-6">{children}</div>
+          <div className="p-5">{children}</div>
         </div>
       </div>
     </div>

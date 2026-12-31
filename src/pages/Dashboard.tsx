@@ -9,9 +9,9 @@ import {
   Activity,
   CheckCircle2,
   Calendar,
-  TrendingUp
+  ArrowUpRight
 } from 'lucide-react';
-import { cn, getTodayISO, formatDuration, getRelativeTime } from '../utils/helpers';
+import { getTodayISO, formatDuration, getRelativeTime } from '../utils/helpers';
 import { useGymStore } from '../store';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Button, Input } from '../components/ui';
@@ -19,10 +19,21 @@ import { WorkoutBuilder } from '../components/WorkoutBuilder';
 import { Calendar as CalendarComponent } from '../components/Calendar';
 import { Modal } from '../components/ui/Modal';
 
+function getHunterRank(completedCount: number): { rank: string; nextRank: string; nextAt: number } {
+  if (completedCount >= 100) return { rank: 'S-RANK', nextRank: 'MAX', nextAt: 100 };
+  if (completedCount >= 60) return { rank: 'A-RANK', nextRank: 'S-RANK', nextAt: 100 };
+  if (completedCount >= 35) return { rank: 'B-RANK', nextRank: 'A-RANK', nextAt: 60 };
+  if (completedCount >= 18) return { rank: 'C-RANK', nextRank: 'B-RANK', nextAt: 35 };
+  if (completedCount >= 6) return { rank: 'D-RANK', nextRank: 'C-RANK', nextAt: 18 };
+  return { rank: 'E-RANK', nextRank: 'D-RANK', nextAt: 6 };
+}
+
 export const Dashboard: React.FC = () => {
   const {
     workouts,
+    gymDays,
     templates,
+    settings,
     startWorkout,
     createWorkoutFromTemplate,
     getWorkoutsByDate,
@@ -37,31 +48,44 @@ export const Dashboard: React.FC = () => {
 
   const today = getTodayISO();
   const todayWorkouts = getWorkoutsByDate(today);
-  const activeWorkout = todayWorkouts.find((w) => !w.completed);
-  const completedToday = todayWorkouts.filter((w) => w.completed);
+  const activeWorkout = todayWorkouts.find((workout) => !workout.completed);
+  const completedToday = todayWorkouts.filter((workout) => workout.completed);
   const streak = getStreak();
   const totalThisYear = getTotalGymDays(new Date().getFullYear());
+  const totalWorkouts = workouts.filter((workout) => workout.completed).length;
+  const totalVolume = workouts
+    .filter((workout) => workout.completed)
+    .reduce((sum, workout) => sum + workout.exercises.reduce((exerciseSum, exercise) =>
+      exerciseSum + exercise.sets
+        .filter((set) => set.completed)
+        .reduce((volume, set) => volume + set.weight * set.reps, 0), 0), 0);
 
-  // Recent workouts
   const recentWorkouts = workouts
-    .filter((w) => w.completed)
+    .filter((workout) => workout.completed)
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5);
 
-  // Quick stats
-  const totalWorkouts = workouts.filter((w) => w.completed).length;
-  const totalVolume = workouts
-    .filter((w) => w.completed)
-    .reduce((sum, w) => sum + w.exercises.reduce((s, ex) =>
-      s + ex.sets.filter((set) => set.completed).reduce((v, set) => v + set.weight * set.reps, 0), 0), 0);
+  const weekStart = new Date();
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  weekStart.setHours(0, 0, 0, 0);
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekStart.getDate() + 6);
+  const currentWeekDays = gymDays.filter((day) =>
+    day.hasWorkout &&
+    new Date(`${day.date}T00:00:00`) >= weekStart &&
+    new Date(`${day.date}T00:00:00`) <= weekEnd
+  ).length;
+
+  const weeklyGoal = Math.max(1, settings.weeklyGoal || 4);
+  const weeklyPct = Math.min(100, (currentWeekDays / weeklyGoal) * 100);
+  const rankInfo = getHunterRank(totalWorkouts);
 
   const handleStartWorkout = () => {
-    if (newWorkoutName.trim()) {
-      const workout = startWorkout(newWorkoutName.trim());
-      setShowNewWorkout(false);
-      setNewWorkoutName('');
-      setActiveWorkoutId(workout.id);
-    }
+    if (!newWorkoutName.trim()) return;
+    const workout = startWorkout(newWorkoutName.trim());
+    setShowNewWorkout(false);
+    setNewWorkoutName('');
+    setActiveWorkoutId(workout.id);
   };
 
   const handleStartNamedWorkout = (name: string) => {
@@ -79,174 +103,210 @@ export const Dashboard: React.FC = () => {
   };
 
   const workoutTemplates = [
-    { name: 'Push Day', icon: Dumbbell, color: 'bg-red-500' },
-    { name: 'Pull Day', icon: Dumbbell, color: 'bg-blue-500' },
-    { name: 'Leg Day', icon: Activity, color: 'bg-green-500' },
-    { name: 'Upper Body', icon: Dumbbell, color: 'bg-purple-500' },
-    { name: 'Lower Body', icon: Activity, color: 'bg-orange-500' },
-    { name: 'Full Body', icon: Target, color: 'bg-pink-500' },
+    { name: 'Push Day', code: '01', icon: Dumbbell },
+    { name: 'Pull Day', code: '02', icon: Dumbbell },
+    { name: 'Leg Day', code: '03', icon: Activity },
+    { name: 'Upper Body', code: '04', icon: Dumbbell },
+    { name: 'Lower Body', code: '05', icon: Activity },
+    { name: 'Full Body', code: '06', icon: Target },
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Welcome Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Dashboard</h1>
-          <p className="text-gray-500 dark:text-gray-400">
-            {streak > 0 ? `🔥 ${streak} day streak! Keep it up!` : 'Ready to crush your workout?'}
-          </p>
+    <div className="space-y-6 animate-fade-in">
+      {/* Primary System Window Header */}
+      <section className="system-hero sl-reticle">
+        <div className="system-hero-grid" aria-hidden="true" />
+        <div className="system-hero-content">
+          <div className="system-hero-copy-block">
+            <div className="system-chip">
+              <span className="system-chip-dot" aria-hidden="true" />
+              <span>Daily Quest · Status Active</span>
+            </div>
+            <h1 className="system-hero-title">Strength training in progress.</h1>
+            <p className="system-hero-copy">
+              Complete today’s session to preserve your streak and log progressive overload toward your next rank.
+            </p>
+          </div>
+          <div className="system-hero-actions">
+            <div className="system-hero-stat">
+              <span>STREAK</span>
+              <div className="system-hero-stat-row">
+                <strong>{streak}</strong>
+                <small>days</small>
+              </div>
+            </div>
+            <Button
+              onClick={() => setShowNewWorkout(true)}
+              icon={<Plus className="w-4 h-4" />}
+              size="lg"
+              className="system-primary-action"
+            >
+              Start Workout
+            </Button>
+          </div>
         </div>
-        <Button onClick={() => setShowNewWorkout(true)} icon={<Plus className="w-4 h-4" />} size="lg">
-          Start Workout
-        </Button>
+      </section>
+
+      {/* Structured System Readout Strip */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 border border-[var(--sl-border)] bg-[var(--sl-surface)] rounded-[2px]">
+        <div className="p-5 border-b lg:border-b-0 lg:border-r border-[var(--sl-border)]">
+          <p className="sl-eyebrow">01 / Weekly Quota</p>
+          <h2 className="mt-2.5 text-lg font-semibold tracking-tight text-[var(--sl-text)]">Training Consistency</h2>
+          <p className="mt-1 text-xs text-[var(--sl-muted)]">
+            Clear {weeklyGoal} sessions this week to fulfill your active quota.
+          </p>
+          <div className="mt-4 sl-progress-track">
+            <div className="sl-progress-fill" style={{ width: `${weeklyPct}%` }} />
+          </div>
+          <div className="mt-2.5 flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.1em] tabular-nums">
+            <span className="text-[var(--sl-text)]">{Math.min(weeklyGoal, currentWeekDays)} / {weeklyGoal} DAYS</span>
+            <span className="text-[var(--sl-muted)]">{Math.round(weeklyPct)}%</span>
+          </div>
+        </div>
+
+        <div className="p-5 border-b lg:border-b-0 lg:border-r border-[var(--sl-border)]">
+          <p className="sl-eyebrow">02 / Hunter Rank</p>
+          <div className="mt-2.5 flex items-baseline justify-between gap-2">
+            <h2 className="text-lg font-semibold tracking-[0.06em] text-[var(--sl-text)]">{rankInfo.rank}</h2>
+            <span className="font-mono text-[11px] text-[var(--sl-muted)] tabular-nums">XP {totalWorkouts * 120}</span>
+          </div>
+          <p className="mt-1 text-xs text-[var(--sl-muted)]">
+            Rank advances automatically with completed sessions.
+          </p>
+          <div className="mt-4 sl-progress-track">
+            <div
+              className="sl-progress-fill"
+              style={{ width: `${Math.min(100, (totalWorkouts / rankInfo.nextAt) * 100)}%` }}
+            />
+          </div>
+          <div className="mt-2.5 flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.1em] tabular-nums">
+            <span className="text-[var(--sl-text)]">{totalWorkouts} / {rankInfo.nextAt} LOGS</span>
+            <span className="text-[var(--sl-muted)]">NEXT: {rankInfo.nextRank}</span>
+          </div>
+        </div>
+
+        <div className="p-5 flex flex-col justify-between">
+          <div>
+            <p className="sl-eyebrow">03 / Loadouts</p>
+            <h2 className="mt-2.5 text-lg font-semibold tracking-tight text-[var(--sl-text)]">Saved Protocols</h2>
+            <p className="mt-1 text-xs text-[var(--sl-muted)]">
+              {templates.length} reusable workout template{templates.length !== 1 ? 's' : ''} staged for immediate start.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="mt-4 inline-flex items-center gap-1.5 self-start font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--sl-accent)] hover:text-[var(--sl-accent-bright)] border-b border-[var(--sl-accent)]/50 pb-0.5"
+            onClick={() => setShowNewWorkout(true)}
+          >
+            Open Loadouts
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card padding="md">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-orange-100 dark:bg-orange-900/30 rounded-xl">
-              <Flame className="w-6 h-6 text-orange-600 dark:text-orange-400" />
-            </div>
+      {/* KPI Metrics */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Card padding="md" className="system-stat-card">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-3xl font-bold text-gray-900 dark:text-gray-100">{streak}</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Day Streak</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--sl-muted)]">Day Streak</p>
+              <p className="mt-2 text-3xl font-semibold text-[var(--sl-text)] tabular-nums leading-none">{streak}</p>
             </div>
+            <Flame className="w-4 h-4 text-[var(--sl-danger)] shrink-0 mt-0.5" />
           </div>
         </Card>
-
-        <Card padding="md">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-green-100 dark:bg-green-900/30 rounded-xl">
-              <CheckCircle2 className="w-6 h-6 text-green-600 dark:text-green-400" />
-            </div>
+        <Card padding="md" className="system-stat-card">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-3xl font-bold text-gray-900 dark:text-gray-100">{totalWorkouts}</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Total Workouts</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--sl-muted)]">Completed</p>
+              <p className="mt-2 text-3xl font-semibold text-[var(--sl-text)] tabular-nums leading-none">{totalWorkouts}</p>
             </div>
+            <CheckCircle2 className="w-4 h-4 text-[var(--sl-accent)] shrink-0 mt-0.5" />
           </div>
         </Card>
-
-        <Card padding="md">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-blue-100 dark:bg-blue-900/30 rounded-xl">
-              <Target className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-            </div>
+        <Card padding="md" className="system-stat-card">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-3xl font-bold text-gray-900 dark:text-gray-100">{totalThisYear}</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Gym Days This Year</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--sl-muted)]">Active Days</p>
+              <p className="mt-2 text-3xl font-semibold text-[var(--sl-text)] tabular-nums leading-none">{totalThisYear}</p>
             </div>
+            <Target className="w-4 h-4 text-[var(--sl-accent)] shrink-0 mt-0.5" />
           </div>
         </Card>
-
-        <Card padding="md">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-purple-100 dark:bg-purple-900/30 rounded-xl">
-              <Zap className="w-6 h-6 text-purple-600 dark:text-purple-400" />
-            </div>
+        <Card padding="md" className="system-stat-card">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-3xl font-bold text-gray-900 dark:text-gray-100">{Math.round(totalVolume).toLocaleString()}</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Total Volume (kg·reps)</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--sl-muted)]">Total Volume</p>
+              <p className="mt-2 text-3xl font-semibold text-[var(--sl-text)] tabular-nums leading-none">
+                {Math.round(totalVolume).toLocaleString()}
+              </p>
             </div>
+            <Zap className="w-4 h-4 text-[var(--sl-accent)] shrink-0 mt-0.5" />
           </div>
         </Card>
       </div>
 
-      {/* Today's Workouts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Active Workout / Start New */}
-        <Card padding="lg">
+      {/* Main Action Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <Card padding="lg" className="system-panel">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Calendar className="w-5 h-5" />
-              Today's Workout
+              <Calendar className="w-4 h-4 text-[var(--sl-accent)]" />
+              Today’s Session
             </CardTitle>
           </CardHeader>
           <CardContent>
             {activeWorkout ? (
               <div className="space-y-4">
-                <div className="p-4 bg-yellow-50 dark:bg-yellow-900/20 rounded-xl border border-yellow-200 dark:border-yellow-800">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="font-semibold text-gray-900 dark:text-gray-100">{activeWorkout.name}</h3>
-                      <p className="text-sm text-gray-500 dark:text-gray-400">
-                        {activeWorkout.exercises.length} exercises •
-                        {activeWorkout.exercises.reduce((sum, ex) => sum + ex.sets.length, 0)} sets
-                      </p>
-                    </div>
-                    <span className="px-3 py-1 text-xs font-medium bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 rounded-full">
-                      In Progress
-                    </span>
-                  </div>
+                <div className="p-4 bg-[var(--sl-surface-2)] rounded-[2px] border border-[var(--sl-border)] border-l-2 border-l-[var(--sl-accent)]">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--sl-accent)]">In Progress</p>
+                  <h3 className="mt-1 font-semibold text-[var(--sl-text)]">{activeWorkout.name}</h3>
+                  <p className="mt-0.5 text-xs text-[var(--sl-muted)] tabular-nums">
+                    {activeWorkout.exercises.length} exercises · {activeWorkout.exercises.reduce((sum, exercise) => sum + exercise.sets.length, 0)} sets
+                  </p>
                 </div>
-
-                <Button
-                  className="w-full"
-                  size="lg"
-                  onClick={() => setActiveWorkoutId(activeWorkout.id)}
-                  icon={<Dumbbell className="w-4 h-4" />}
-                >
-                  Continue Workout
+                <Button className="w-full" size="lg" onClick={() => setActiveWorkoutId(activeWorkout.id)} icon={<Dumbbell className="w-4 h-4" />}>
+                  Continue Session
                 </Button>
-
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => setShowNewWorkout(true)}
-                  icon={<Plus className="w-4 h-4" />}
-                >
-                  Start Another Workout
+                <Button variant="outline" className="w-full" onClick={() => setShowNewWorkout(true)} icon={<Plus className="w-4 h-4" />}>
+                  Start Another Session
                 </Button>
               </div>
             ) : completedToday.length > 0 ? (
               <div className="space-y-4">
-                <div className="p-4 bg-green-50 dark:bg-green-900/20 rounded-xl border border-green-200 dark:border-green-800">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-green-100 dark:bg-green-900/30 rounded-lg">
-                      <CheckCircle2 className="w-5 h-5 text-green-600 dark:text-green-400" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-gray-900 dark:text-gray-100">Workout Complete!</h3>
-                      <p className="text-sm text-gray-500 dark:text-gray-400">
-                        {completedToday.length} workout{completedToday.length !== 1 ? 's' : ''} completed today
-                      </p>
-                    </div>
-                  </div>
+                <div className="p-4 bg-[var(--sl-surface-2)] rounded-[2px] border border-[var(--sl-border)] border-l-2 border-l-[var(--sl-accent)]">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--sl-accent)]">Quota Cleared</p>
+                  <h3 className="mt-1 font-semibold text-[var(--sl-text)]">Daily Quest Complete</h3>
+                  <p className="mt-0.5 text-xs text-[var(--sl-muted)]">
+                    {completedToday.length} session{completedToday.length !== 1 ? 's' : ''} logged today.
+                  </p>
                 </div>
-
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => setShowNewWorkout(true)}
-                  icon={<Plus className="w-4 h-4" />}
-                >
-                  Start Another Workout
+                <Button variant="outline" className="w-full" onClick={() => setShowNewWorkout(true)} icon={<Plus className="w-4 h-4" />}>
+                  Log Additional Session
                 </Button>
               </div>
             ) : (
-              <div className="space-y-4 text-center py-8">
-                <div className="p-4 bg-gray-100 dark:bg-gray-800 rounded-xl mx-auto max-w-xs">
-                  <Dumbbell className="w-12 h-12 mx-auto mb-3 text-gray-400 dark:text-gray-500" />
+              <div className="space-y-4">
+                <div className="flex items-center justify-between text-xs text-[var(--sl-muted)]">
+                  <span>Select a protocol to deploy today’s workout.</span>
+                  <span className="font-mono uppercase tracking-[0.12em]">Idle</span>
                 </div>
-                <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100">No workout today yet</h3>
-                <p className="text-gray-500 dark:text-gray-400">Start your first workout to begin tracking</p>
-
-                <div className="grid grid-cols-2 gap-3 mt-4">
+                <div className="grid grid-cols-2 gap-2.5">
                   {workoutTemplates.map((template) => (
-                    <Button
+                    <button
                       key={template.name}
-                      variant="outline"
-                      className="h-20 flex flex-col gap-2"
-                      onClick={() => {
-                        handleStartNamedWorkout(template.name);
-                      }}
+                      type="button"
+                      onClick={() => handleStartNamedWorkout(template.name)}
+                      className="group p-3.5 text-left bg-[var(--sl-surface-2)] border border-[var(--sl-border)] hover:border-[var(--sl-accent)] rounded-[2px] transition-colors"
                     >
-                      <div className={cn('p-2 rounded-lg', template.color)}>
-                        <template.icon className="w-5 h-5 text-white" />
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-[10px] tracking-[0.12em] text-[var(--sl-muted)] group-hover:text-[var(--sl-accent)]">
+                          {template.code}
+                        </span>
+                        <template.icon className="w-3.5 h-3.5 text-[var(--sl-muted)] group-hover:text-[var(--sl-accent)]" />
                       </div>
-                      <span className="text-sm font-medium">{template.name}</span>
-                    </Button>
+                      <p className="mt-2 text-sm font-medium text-[var(--sl-text)]">{template.name}</p>
+                    </button>
                   ))}
                 </div>
               </div>
@@ -254,51 +314,38 @@ export const Dashboard: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* Quick Actions / Recent Workouts */}
-        <Card padding="lg">
+        <Card padding="lg" className="system-panel">
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2">
-                <Clock className="w-5 h-5" />
-                Recent Workouts
-              </CardTitle>
-            </div>
+            <CardTitle className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[var(--sl-accent)]" />
+              Recent Logs
+            </CardTitle>
           </CardHeader>
           <CardContent>
             {recentWorkouts.length === 0 ? (
-              <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-                <Dumbbell className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                <p>No workouts yet</p>
-                <p className="text-sm">Complete your first workout to see history</p>
+              <div className="py-12 text-center border border-dashed border-[var(--sl-border)] rounded-[2px]">
+                <Dumbbell className="w-8 h-8 mx-auto mb-2.5 text-[var(--sl-muted)] opacity-60" />
+                <p className="text-sm font-medium text-[var(--sl-text)]">No records logged</p>
+                <p className="text-xs text-[var(--sl-muted)] mt-1">Complete your first session to populate combat logs.</p>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="divide-y divide-[var(--sl-border)] border border-[var(--sl-border)] rounded-[2px]">
                 {recentWorkouts.map((workout) => (
                   <button
                     key={workout.id}
+                    type="button"
                     onClick={() => setActiveWorkoutId(workout.id)}
-                    className="w-full p-3 rounded-lg text-left hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex items-center justify-between gap-3"
+                    className="w-full px-4 py-3 text-left bg-[var(--sl-surface)] hover:bg-[var(--sl-surface-2)] transition-colors flex items-center justify-between gap-3 group"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="p-2 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
-                        <Dumbbell className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-medium text-gray-900 dark:text-gray-100 truncate">{workout.name}</p>
-                        <p className="text-sm text-gray-500 dark:text-gray-400 flex items-center gap-2">
-                          <span>{getRelativeTime(workout.date)}</span>
-                          <span>•</span>
-                          <span>{workout.exercises.length} exercises</span>
-                          {workout.duration && (
-                            <>
-                              <span>•</span>
-                              <span>{formatDuration(workout.duration)}</span>
-                            </>
-                          )}
-                        </p>
-                      </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate text-[var(--sl-text)] group-hover:text-[var(--sl-accent)]">
+                        {workout.name}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[11px] text-[var(--sl-muted)] tabular-nums">
+                        {getRelativeTime(workout.date)} · {workout.exercises.length} ex{workout.duration ? ` · ${formatDuration(workout.duration)}` : ''}
+                      </p>
                     </div>
-                    <TrendingUp className="w-5 h-5 text-gray-400" />
+                    <ArrowUpRight className="w-4 h-4 text-[var(--sl-muted)] group-hover:text-[var(--sl-accent)] shrink-0" />
                   </button>
                 ))}
               </div>
@@ -307,14 +354,12 @@ export const Dashboard: React.FC = () => {
         </Card>
       </div>
 
-      {/* Year Activity */}
       <CalendarComponent view="year" />
 
-      {/* Active Workout Builder Modal */}
       <Modal
         isOpen={!!activeWorkoutId}
         onClose={() => setActiveWorkoutId(null)}
-        title="Workout in Progress"
+        title="Active Session"
         size="full"
         showCloseButton={true}
         closeOnOverlayClick={false}
@@ -332,100 +377,83 @@ export const Dashboard: React.FC = () => {
         )}
       </Modal>
 
-      {/* New Workout Modal */}
       <Modal
         isOpen={showNewWorkout}
         onClose={() => { setShowNewWorkout(false); setNewWorkoutName(''); }}
-        title="Start New Workout"
-        description="Give your workout a name to get started"
+        title="Initialize Session"
+        description="Name your workout or deploy a saved protocol"
         closeOnEscape={true}
         closeOnOverlayClick={true}
       >
         <div className="space-y-4">
           <Input
-            label="Workout Name"
+            label="Session Name"
             placeholder="e.g., Push Day, Leg Day, Full Body..."
             value={newWorkoutName}
-            onChange={(e) => setNewWorkoutName(e.target.value)}
+            onChange={(event) => setNewWorkoutName(event.target.value)}
             autoFocus
           />
-
-          {/* Recent Workouts */}
           {recentWorkouts.length > 0 && (
-            <div className="space-y-3">
-              <h4 className="text-sm font-medium text-gray-500 dark:text-gray-400">Recent Workouts</h4>
-              <div className="space-y-2 max-h-48 overflow-y-auto">
+            <div className="space-y-2">
+              <h4 className="sl-eyebrow">Recent Sessions</h4>
+              <div className="space-y-1.5 max-h-44 overflow-y-auto">
                 {recentWorkouts.map((workout) => (
                   <Button
                     key={workout.id}
                     variant="outline"
-                    className="w-full justify-start gap-3 h-16"
-                    onClick={() => {
-                      setNewWorkoutName(workout.name);
-                    }}
+                    className="w-full justify-start gap-3 h-10"
+                    onClick={() => setNewWorkoutName(workout.name)}
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
-                        <Dumbbell className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                      </div>
-                      <div className="flex-1 text-left min-w-0">
-                        <p className="font-medium text-gray-900 dark:text-gray-100 truncate">{workout.name}</p>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                          {workout.exercises.length} exercises • {workout.exercises.reduce((sum, ex) => sum + ex.sets.length, 0)} sets
-                        </p>
-                      </div>
-                    </div>
-                    <span className="text-xs text-gray-400">{new Date(workout.date).toLocaleDateString()}</span>
+                    <Dumbbell className="w-3.5 h-3.5 text-[var(--sl-accent)]" />
+                    <span className="flex-1 text-left truncate">{workout.name}</span>
+                    <span className="font-mono text-[10px] text-[var(--sl-muted)]">
+                      {new Date(workout.date).toLocaleDateString()}
+                    </span>
                   </Button>
                 ))}
               </div>
             </div>
           )}
-
-          <div className="space-y-3">
-            <h4 className="text-sm font-medium text-gray-500 dark:text-gray-400">Quick Start Templates</h4>
-            <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
+            <h4 className="sl-eyebrow">Quick Protocols</h4>
+            <div className="grid grid-cols-2 gap-2">
               {workoutTemplates.map((template) => (
-                <Button
+                <button
                   key={template.name}
-                  variant="outline"
-                  className="h-20 flex flex-col gap-2"
+                  type="button"
                   onClick={() => handleStartNamedWorkout(template.name)}
+                  className="flex items-center gap-2.5 px-3 py-2.5 bg-[var(--sl-surface-2)] border border-[var(--sl-border)] hover:border-[var(--sl-accent)] rounded-[2px] text-left transition-colors"
                 >
-                  <div className={cn('p-2 rounded-lg', template.color)}>
-                    <template.icon className="w-5 h-5 text-white" />
-                  </div>
-                  <span className="text-sm font-medium">{template.name}</span>
-                </Button>
+                  <template.icon className="w-3.5 h-3.5 text-[var(--sl-accent)] shrink-0" />
+                  <span className="text-sm font-medium text-[var(--sl-text)]">{template.name}</span>
+                </button>
               ))}
             </div>
           </div>
-
           {templates.length > 0 && (
-            <div className="space-y-3 pt-2">
-              <h4 className="text-sm font-medium text-gray-500 dark:text-gray-400">Saved Templates</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-2 pt-1">
+              <h4 className="sl-eyebrow">Saved Loadouts</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {templates.map((template) => (
                   <Button
                     key={template.id}
                     variant="outline"
-                    className="h-20 flex flex-col gap-2"
+                    className="justify-start gap-2.5 h-10"
                     onClick={() => handleStartTemplate(template.id)}
                   >
-                    <Dumbbell className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                    <span className="text-sm font-medium">{template.name}</span>
+                    <Dumbbell className="w-3.5 h-3.5 text-[var(--sl-accent)]" />
+                    <span className="text-sm font-medium truncate">{template.name}</span>
                   </Button>
                 ))}
               </div>
             </div>
           )}
-
-          <div className="flex justify-end gap-3 pt-4">
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-[var(--sl-border)]">
             <Button variant="secondary" onClick={() => { setShowNewWorkout(false); setNewWorkoutName(''); }}>
               Cancel
             </Button>
             <Button onClick={handleStartWorkout} disabled={!newWorkoutName.trim()}>
-              Start Workout
+              Begin Session
             </Button>
           </div>
         </div>

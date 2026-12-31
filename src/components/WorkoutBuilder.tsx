@@ -125,14 +125,14 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId, onExi
 
   const getCategoryColor = (category: string) => {
     const colors: Record<string, string> = {
-      chest: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
-      back: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-      shoulders: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
-      arms: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
-      legs: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-      core: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
-      cardio: 'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400',
-      other: 'bg-gray-100 text-gray-700 dark:bg-gray-900/30 dark:text-gray-400',
+      chest: 'bg-[#d9464f]/10 text-[#b4232d] border border-[#d9464f]/30 dark:text-[#f08b91]',
+      back: 'bg-[#55aef2]/10 text-[#1d6eb8] border border-[#55aef2]/30 dark:text-[#85c9fa]',
+      shoulders: 'bg-slate-500/10 text-slate-700 border border-slate-400/30 dark:text-slate-300',
+      arms: 'bg-[#3b8fd9]/10 text-[#1e5a96] border border-[#3b8fd9]/30 dark:text-[#7fbbf0]',
+      legs: 'bg-slate-600/10 text-slate-700 border border-slate-500/30 dark:text-slate-200',
+      core: 'bg-slate-500/10 text-slate-700 border border-slate-400/30 dark:text-slate-300',
+      cardio: 'bg-[#d9464f]/10 text-[#b4232d] border border-[#d9464f]/30 dark:text-[#f08b91]',
+      other: 'bg-slate-500/10 text-slate-600 border border-slate-400/25 dark:text-slate-400',
     };
     return colors[category] || colors.other;
   };
@@ -154,10 +154,11 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId, onExi
   const totalSets = workout.exercises.reduce((sum, ex) => sum + ex.sets.filter((s) => s.completed).length, 0);
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="focus-gate flex flex-col h-full">
       {/* Header */}
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 sticky top-0 bg-white dark:bg-gray-800 z-10">
         <div className="flex items-center gap-4">
+          <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-gray-500">FOCUS GATE · CURRENT QUEST</span>
           <h1 className="text-xl font-semibold text-gray-900 dark:text-gray-100">{workout.name}</h1>
           <span className="px-2 py-1 text-xs font-medium bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 rounded-full">
             {workout.completed ? 'Completed' : 'In Progress'}
@@ -421,7 +422,7 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId, onExi
             onClick={onFinish}
             icon={<CheckCircle2 className="w-5 h-5" />}
           >
-            Finish workout
+            Finish & complete quest
           </Button>
         </div>
       </div>

@@ -398,8 +398,8 @@ export const ProgressCharts: React.FC = () => {
 
           <Card padding="md">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-purple-100 dark:bg-purple-900/30 rounded-lg">
-                <BarChart2 className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+              <div className="p-2 bg-[#142840]/10 dark:bg-[#55aef2]/10 border border-[#55aef2]/25 rounded-[2px]">
+                <BarChart2 className="w-5 h-5 text-[#1d6eb8] dark:text-[#55aef2]" />
               </div>
               <div>
                 <p className="text-sm text-gray-500 dark:text-gray-400">Max Volume</p>
