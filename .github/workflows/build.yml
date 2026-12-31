@@ -56,7 +56,6 @@ jobs:
           releaseBody: 'See changes in [CHANGELOG.md](CHANGELOG.md)'
           releaseDraft: false
           prerelease: false
-          args: --target dmg
 
   build-windows:
     name: Build Windows (MSI + EXE)
@@ -89,7 +88,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build Windows MSI
+      - name: Build Tauri App
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -99,19 +98,6 @@ jobs:
           releaseBody: 'See changes in [CHANGELOG.md](CHANGELOG.md)'
           releaseDraft: false
           prerelease: false
-          args: --target msi
-
-      - name: Build Windows EXE
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: ${{ github.event.inputs.version || github.ref_name }}
-          releaseName: 'Gym Tracker ${{ github.event.inputs.version || github.ref_name }}'
-          releaseBody: 'See changes in [CHANGELOG.md](CHANGELOG.md)'
-          releaseDraft: false
-          prerelease: false
-          args: --target exe
 
   build-linux:
     name: Build Linux (AppImage + DEB)
@@ -149,7 +135,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build Linux AppImage
+      - name: Build Tauri App
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -159,16 +145,3 @@ jobs:
           releaseBody: 'See changes in [CHANGELOG.md](CHANGELOG.md)'
           releaseDraft: false
           prerelease: false
-          args: --target appimage
-
-      - name: Build Linux DEB
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: ${{ github.event.inputs.version || github.ref_name }}
-          releaseName: 'Gym Tracker ${{ github.event.inputs.version || github.ref_name }}'
-          releaseBody: 'See changes in [CHANGELOG.md](CHANGELOG.md)'
-          releaseDraft: false
-          prerelease: false
-          args: --target deb
