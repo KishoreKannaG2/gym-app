@@ -56,7 +56,7 @@ jobs:
           releaseBody: 'See changes in [CHANGELOG.md](CHANGELOG.md)'
           releaseDraft: false
           prerelease: false
-          args: --targets dmg
+          args: --target dmg
 
   build-windows:
     name: Build Windows (MSI + EXE)
@@ -89,7 +89,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build Tauri App
+      - name: Build Windows MSI
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -99,7 +99,19 @@ jobs:
           releaseBody: 'See changes in [CHANGELOG.md](CHANGELOG.md)'
           releaseDraft: false
           prerelease: false
-          args: --targets msi,exe
+          args: --target msi
+
+      - name: Build Windows EXE
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.event.inputs.version || github.ref_name }}
+          releaseName: 'Gym Tracker ${{ github.event.inputs.version || github.ref_name }}'
+          releaseBody: 'See changes in [CHANGELOG.md](CHANGELOG.md)'
+          releaseDraft: false
+          prerelease: false
+          args: --target exe
 
   build-linux:
     name: Build Linux (AppImage + DEB)
@@ -137,7 +149,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build Tauri App
+      - name: Build Linux AppImage
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -147,4 +159,16 @@ jobs:
           releaseBody: 'See changes in [CHANGELOG.md](CHANGELOG.md)'
           releaseDraft: false
           prerelease: false
-          args: --targets appimage,deb
+          args: --target appimage
+
+      - name: Build Linux DEB
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.event.inputs.version || github.ref_name }}
+          releaseName: 'Gym Tracker ${{ github.event.inputs.version || github.ref_name }}'
+          releaseBody: 'See changes in [CHANGELOG.md](CHANGELOG.md)'
+          releaseDraft: false
+          prerelease: false
+          args: --target deb
