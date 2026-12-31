@@ -50,7 +50,7 @@ body {
   min-height: 100vh;
 }
 
-/* Main App Shell — subtle tactical drafting grid, zero neon glow blobs */
+/* Main App Shell — subtle Solo Leveling abyssal dungeon atmosphere + crisp drafting grid */
 .system-shell {
   background-color: var(--sl-bg);
   color: var(--sl-text);
@@ -58,6 +58,19 @@ body {
     linear-gradient(var(--sl-grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--sl-grid) 1px, transparent 1px);
   background-size: 40px 40px;
+}
+
+.dark .system-shell {
+  background-color: #050911;
+  background-image:
+    linear-gradient(180deg, rgba(5, 9, 17, 0.78) 0%, rgba(5, 9, 17, 0.88) 55%, rgba(5, 9, 17, 0.94) 100%),
+    linear-gradient(rgba(85, 174, 242, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(85, 174, 242, 0.03) 1px, transparent 1px),
+    url('./assets/bg-temple.webp');
+  background-size: auto, 44px 44px, 44px 44px, cover;
+  background-position: center, center, center, center top;
+  background-attachment: fixed;
+  background-repeat: no-repeat, repeat, repeat, no-repeat;
 }
 
 /* Sidebar — clean deep navy-black command rail */
@@ -136,6 +149,11 @@ body {
   box-shadow: none !important;
 }
 
+.dark .system-card {
+  background: rgba(9, 16, 29, 0.84) !important;
+  backdrop-filter: blur(8px);
+}
+
 /* Crisp corner reticle ticks matching the anime status window */
 .sl-reticle {
   position: relative;
@@ -196,14 +214,44 @@ body {
 }
 
 /* Hero Status Window — architectural, restrained, unmistakably Solo Leveling */
+/* Hero Status Window — cinematic hunter gate art + clean readable typography */
 .system-hero {
   position: relative;
   overflow: hidden;
-  padding: 28px 32px;
-  background: #08101d;
+  min-height: 224px;
+  padding: 32px 34px;
+  background-color: #060b14;
+  background-image:
+    linear-gradient(95deg, rgba(5, 10, 18, 0.95) 0%, rgba(5, 10, 18, 0.82) 48%, rgba(5, 10, 18, 0.22) 100%),
+    url('./assets/hero-gate.webp');
+  background-size: cover;
+  background-position: right center;
   border: 1px solid #223b59;
   border-radius: 2px;
-  box-shadow: none;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+}
+
+/* Compact System Banner for secondary tabs (Progress, History, Settings) */
+.sl-page-banner {
+  position: relative;
+  overflow: hidden;
+  padding: 22px 26px;
+  background-color: #070d18;
+  background-image:
+    linear-gradient(95deg, rgba(5, 10, 18, 0.94) 0%, rgba(5, 10, 18, 0.78) 55%, rgba(5, 10, 18, 0.42) 100%),
+    url('./assets/bg-temple.webp');
+  background-size: cover;
+  background-position: center 35%;
+  border: 1px solid #1e3550;
+  border-radius: 2px;
+}
+
+.sl-page-banner h1 {
+  color: #f0f6fc;
+}
+
+.sl-page-banner p.sl-banner-copy {
+  color: #8fa6c2;
 }
 
 .system-hero-grid {

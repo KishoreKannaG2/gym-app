@@ -1,4 +1,5 @@
 import type { ExerciseProgress, ProgressDataPoint } from '../types';
+import { parseISODate } from './helpers';
 
 /** Generate chart data for exercise progress */
 export interface ChartDataPoint {
@@ -78,14 +79,14 @@ export function getWeeklyVolumeData(workouts: { date: string; exercises: { sets:
   for (const workout of workouts) {
     if (!workout.exercises) continue;
 
-    const date = new Date(workout.date);
+    const date = parseISODate(workout.date);
     const week = getISOWeekString(date);
 
     let workoutVolume = 0;
     for (const exercise of workout.exercises) {
       for (const set of exercise.sets) {
-        if (set.completed) {
-          workoutVolume += set.weight * set.reps;
+        if (set.completed || set.weight > 0 || set.reps > 0) {
+          workoutVolume += (set.weight || 0) * (set.reps || 0);
         }
       }
     }
@@ -145,8 +146,8 @@ export function getMuscleGroupDistribution(
     for (const exercise of workout.exercises) {
       let exerciseVolume = 0;
       for (const set of exercise.sets) {
-        if (set.completed) {
-          exerciseVolume += set.weight * set.reps;
+        if (set.completed || set.weight > 0 || set.reps > 0) {
+          exerciseVolume += (set.weight || 0) * (set.reps || 0);
         }
       }
 

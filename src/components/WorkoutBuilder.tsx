@@ -1,24 +1,20 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Search,
   Plus,
-  GripVertical,
   Trash2,
   ChevronDown,
   ChevronUp,
   Dumbbell,
-  Zap,
-  Clock,
-  AlertCircle,
   Copy,
   BookmarkPlus,
   X,
+  Check,
   CheckCircle2
 } from 'lucide-react';
 import { cn, calculate1RM, calculateVolume } from '../utils/helpers';
 import { useGymStore } from '../store';
-import { Button, Input, Select } from './ui';
-import { Card } from './ui/Card';
+import { Button, Input } from './ui';
 import { Modal } from './ui/Modal';
 import type { WorkoutExercise, ExerciseSet } from '../types';
 
@@ -28,11 +24,12 @@ interface WorkoutBuilderProps {
   onFinish: () => void;
 }
 
+const CATEGORIES = ['all', 'chest', 'back', 'shoulders', 'arms', 'legs', 'core', 'cardio'] as const;
+
 export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId, onExit, onFinish }) => {
   const {
     workouts,
     exercises,
-    getExercise,
     addExerciseToWorkout,
     removeExerciseFromWorkout,
     addSetToExercise,
@@ -44,37 +41,55 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId, onExi
   } = useGymStore();
 
   const workout = workouts.find((w) => w.id === workoutId);
-  if (!workout) return null;
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [showAddExercise, setShowAddExercise] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<string>(() => {
+    const name = (workout?.name || '').toLowerCase();
+    if (name.includes('push') || name.includes('chest')) return 'chest';
+    if (name.includes('pull') || name.includes('back')) return 'back';
+    if (name.includes('leg') || name.includes('lower')) return 'legs';
+    if (name.includes('arm')) return 'arms';
+    if (name.includes('core')) return 'core';
+    return 'all';
+  });
+  const [showPicker, setShowPicker] = useState<boolean>(() => (workout?.exercises.length ?? 0) === 0);
   const [showSaveTemplate, setShowSaveTemplate] = useState(false);
-  const [templateName, setTemplateName] = useState(workout.name);
-  const [expandedExercises, setExpandedExercises] = useState<Set<string>>(new Set(workout.exercises.map((e) => e.id)));
+  const [templateName, setTemplateName] = useState(workout?.name || '');
+  const [expandedExercises, setExpandedExercises] = useState<Set<string>>(
+    () => new Set(workout?.exercises.map((e) => e.id) || [])
+  );
 
-  const categories = ['all', 'chest', 'back', 'shoulders', 'arms', 'legs', 'core', 'cardio', 'other'];
+  const seenIdsRef = useRef<Set<string>>(new Set(workout?.exercises.map((e) => e.id) || []));
 
-  const availableExercises = useMemo(() => {
-    let result = selectedCategory === 'all'
-      ? exercises
-      : exercises.filter((exercise) => exercise.category === selectedCategory);
-    const query = searchQuery.trim().toLowerCase();
-    if (query) {
-      result = result.filter((exercise) =>
-        exercise.name.toLowerCase().includes(query) ||
-        exercise.category.toLowerCase().includes(query)
-      );
+  // Auto-expand any newly added exercise immediately so user can type right away
+  useEffect(() => {
+    if (!workout) return;
+    const newlyAdded = workout.exercises.filter((e) => !seenIdsRef.current.has(e.id));
+    if (newlyAdded.length > 0) {
+      newlyAdded.forEach((e) => seenIdsRef.current.add(e.id));
+      setExpandedExercises((prev) => {
+        const next = new Set(prev);
+        newlyAdded.forEach((e) => next.add(e.id));
+        return next;
+      });
     }
-    return result;
-  }, [exercises, selectedCategory, searchQuery]);
+  }, [workout]);
 
   const filteredExercises = useMemo(() => {
-    let result = availableExercises;
-    // Exclude already added exercises
+    if (!workout) return [];
     const addedIds = new Set(workout.exercises.map((e) => e.exerciseId));
-    return result.filter((e) => !addedIds.has(e.id));
-  }, [availableExercises, workout.exercises]);
+    const q = searchQuery.trim().toLowerCase();
+    return exercises.filter((ex) => {
+      if (addedIds.has(ex.id)) return false;
+      const matchesCat = selectedCategory === 'all' || ex.category === selectedCategory;
+      const matchesQuery = !q || ex.name.toLowerCase().includes(q) || ex.category.toLowerCase().includes(q);
+      return matchesCat && matchesQuery;
+    });
+  }, [exercises, selectedCategory, searchQuery, workout]);
+
+  if (!workout) return null;
+
+  const unitLabel = settings.unitSystem === 'metric' ? 'kg' : 'lbs';
 
   const toggleExercise = (exerciseId: string) => {
     setExpandedExercises((prev) => {
@@ -85,31 +100,32 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId, onExi
     });
   };
 
+  const handleQuickAddExercise = (exerciseId: string) => {
+    addExerciseToWorkout(workoutId, exerciseId);
+    setSearchQuery('');
+  };
+
   const handleAddSet = (exercise: WorkoutExercise) => {
-    const nextSetNumber = exercise.sets.length + 1;
     const previousSet = exercise.sets[exercise.sets.length - 1];
     addSetToExercise(workoutId, exercise.id, {
-      setNumber: nextSetNumber,
+      setNumber: exercise.sets.length + 1,
       weight: previousSet?.weight ?? 0,
       reps: previousSet?.reps ?? 0,
       completed: false,
     });
   };
 
-  const handleSetChange = (exercise: WorkoutExercise, set: ExerciseSet, field: 'weight' | 'reps', value: number | undefined) => {
+  const handleSetChange = (
+    exercise: WorkoutExercise,
+    set: ExerciseSet,
+    field: 'weight' | 'reps',
+    value: number
+  ) => {
     updateSet(workoutId, exercise.id, set.id, { [field]: value });
   };
 
   const handleSetComplete = (exercise: WorkoutExercise, set: ExerciseSet) => {
     updateSet(workoutId, exercise.id, set.id, { completed: !set.completed });
-  };
-
-  const handleDeleteSet = (exercise: WorkoutExercise, set: ExerciseSet) => {
-    deleteSet(workoutId, exercise.id, set.id);
-  };
-
-  const handleReplicateSets = (exercise: WorkoutExercise) => {
-    replicateExerciseSets(workoutId, exercise.id);
   };
 
   const handleSaveTemplate = () => {
@@ -119,64 +135,44 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId, onExi
     setShowSaveTemplate(false);
   };
 
-  const handleRemoveExercise = (exerciseId: string) => {
-    removeExerciseFromWorkout(workoutId, exerciseId);
+  const getExerciseStats = (exercise: WorkoutExercise) => {
+    const activeSets = exercise.sets.filter((s) => s.completed || s.weight > 0 || s.reps > 0);
+    if (activeSets.length === 0) return { volume: 0, maxWeight: 0, maxReps: 0, est1RM: 0, doneCount: 0 };
+    const volume = activeSets.reduce((sum, s) => sum + (s.weight || 0) * (s.reps || 0), 0);
+    const maxWeight = Math.max(...activeSets.map((s) => s.weight || 0));
+    const maxReps = Math.max(...activeSets.map((s) => s.reps || 0));
+    const est1RM = maxWeight > 0 && maxReps > 0 ? calculate1RM(maxWeight, maxReps) : 0;
+    const doneCount = exercise.sets.filter((s) => s.completed).length;
+    return { volume, maxWeight, maxReps, est1RM, doneCount };
   };
 
-  const getCategoryColor = (category: string) => {
-    const colors: Record<string, string> = {
-      chest: 'bg-[#d9464f]/10 text-[#b4232d] border border-[#d9464f]/30 dark:text-[#f08b91]',
-      back: 'bg-[#55aef2]/10 text-[#1d6eb8] border border-[#55aef2]/30 dark:text-[#85c9fa]',
-      shoulders: 'bg-slate-500/10 text-slate-700 border border-slate-400/30 dark:text-slate-300',
-      arms: 'bg-[#3b8fd9]/10 text-[#1e5a96] border border-[#3b8fd9]/30 dark:text-[#7fbbf0]',
-      legs: 'bg-slate-600/10 text-slate-700 border border-slate-500/30 dark:text-slate-200',
-      core: 'bg-slate-500/10 text-slate-700 border border-slate-400/30 dark:text-slate-300',
-      cardio: 'bg-[#d9464f]/10 text-[#b4232d] border border-[#d9464f]/30 dark:text-[#f08b91]',
-      other: 'bg-slate-500/10 text-slate-600 border border-slate-400/25 dark:text-slate-400',
-    };
-    return colors[category] || colors.other;
-  };
-
-  const calculateExerciseStats = (exercise: WorkoutExercise) => {
-    const completedSets = exercise.sets.filter((s) => s.completed);
-    if (completedSets.length === 0) return { totalVolume: 0, maxWeight: 0, maxReps: 0, est1RM: 0, totalSets: 0 };
-
-    const totalVolume = completedSets.reduce((sum, s) => sum + s.weight * s.reps, 0);
-    const maxWeight = Math.max(...completedSets.map((s) => s.weight));
-    const maxReps = Math.max(...completedSets.map((s) => s.reps));
-    const est1RM = calculate1RM(maxWeight, maxReps);
-    const totalSets = completedSets.length;
-
-    return { totalVolume, maxWeight, maxReps, est1RM, totalSets };
-  };
-
-  const totalVolume = workout.exercises.reduce((sum, ex) => sum + calculateExerciseStats(ex).totalVolume, 0);
-  const totalSets = workout.exercises.reduce((sum, ex) => sum + ex.sets.filter((s) => s.completed).length, 0);
+  const totalVolume = workout.exercises.reduce((sum, ex) => sum + getExerciseStats(ex).volume, 0);
+  const totalLoggedSets = workout.exercises.reduce(
+    (sum, ex) => sum + ex.sets.filter((s) => s.completed || s.weight > 0 || s.reps > 0).length,
+    0
+  );
 
   return (
-    <div className="focus-gate flex flex-col h-full">
-      {/* Header */}
-      <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 sticky top-0 bg-white dark:bg-gray-800 z-10">
-        <div className="flex items-center gap-4">
-          <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-gray-500">FOCUS GATE · CURRENT QUEST</span>
-          <h1 className="text-xl font-semibold text-gray-900 dark:text-gray-100">{workout.name}</h1>
-          <span className="px-2 py-1 text-xs font-medium bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 rounded-full">
-            {workout.completed ? 'Completed' : 'In Progress'}
-          </span>
+    <div className="flex flex-col max-h-[78vh] -m-5">
+      {/* Clean Single-Line Session Header */}
+      <div className="px-5 py-3.5 border-b border-[var(--sl-border)] bg-[var(--sl-surface-2)] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-base font-semibold text-[var(--sl-text)] whitespace-nowrap truncate">
+                {workout.name}
+              </h2>
+              <span className="px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] bg-[#55aef2]/12 text-[#85c9fa] border border-[#55aef2]/35 rounded-[2px] whitespace-nowrap">
+                {workout.completed ? 'Cleared' : 'Active'}
+              </span>
+            </div>
+            <p className="mt-0.5 font-mono text-[11px] text-[var(--sl-muted)] tabular-nums">
+              {workout.exercises.length} ex · {totalLoggedSets} logged sets · {Math.round(totalVolume).toLocaleString()} {unitLabel}·reps
+            </p>
+          </div>
         </div>
-        <div className="flex items-center gap-4 text-sm text-gray-500 dark:text-gray-400">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onExit}
-            icon={<X className="w-4 h-4" />}
-          >
-            Exit workout
-          </Button>
-          <span className="flex items-center gap-1">
-            <Dumbbell className="w-4 h-4" />
-            {workout.exercises.length} exercises
-          </span>
+
+        <div className="flex items-center gap-2 shrink-0">
           <Button
             variant="outline"
             size="sm"
@@ -184,316 +180,273 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId, onExi
               setTemplateName(workout.name);
               setShowSaveTemplate(true);
             }}
-            icon={<BookmarkPlus className="w-4 h-4" />}
+            icon={<BookmarkPlus className="w-3.5 h-3.5" />}
+            className="whitespace-nowrap"
           >
-            Save as Template
+            Save Template
           </Button>
-          <span className="flex items-center gap-1">
-            <Zap className="w-4 h-4" />
-            {totalSets} sets
-          </span>
-          <span className="flex items-center gap-1">
-            <Clock className="w-4 h-4" />
-            {Math.round(totalVolume)} kg·reps
-          </span>
-        </div>
-      </div>
-
-      {/* Add Exercise Modal Trigger */}
-      <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-        <div className="flex items-center justify-end">
-          <Button onClick={() => setShowAddExercise(true)} icon={<Plus className="w-4 h-4" />}>
-            Add Exercise
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onExit}
+            icon={<X className="w-3.5 h-3.5" />}
+            className="whitespace-nowrap"
+          >
+            Close
           </Button>
         </div>
       </div>
 
-      {/* Exercise List */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      {/* Inline Quick-Add Exercise Bar (No Nested Modal!) */}
+      <div className="px-5 py-3 border-b border-[var(--sl-border)] bg-[var(--sl-surface)] space-y-2.5">
+        <div className="flex items-center gap-2.5">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--sl-muted)] pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onFocus={() => setShowPicker(true)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setShowPicker(true);
+              }}
+              placeholder="Search & click any exercise to add instantly..."
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-[2px] border border-[var(--sl-border)] bg-[var(--sl-surface-2)] text-[var(--sl-text)] placeholder-[var(--sl-muted)] focus:outline-none focus:border-[#55aef2]"
+            />
+          </div>
+          <Button
+            variant={showPicker ? 'secondary' : 'primary'}
+            size="sm"
+            onClick={() => setShowPicker((prev) => !prev)}
+            className="whitespace-nowrap"
+            icon={showPicker ? <ChevronUp className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+          >
+            {showPicker ? 'Hide list' : 'Add Exercise'}
+          </Button>
+        </div>
+
+        {showPicker && (
+          <div className="space-y-2.5 pt-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={cn(
+                    'px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] rounded-[2px] border whitespace-nowrap transition-colors',
+                    selectedCategory === cat
+                      ? 'bg-[#143659] border-[#55aef2] text-[#f0f7ff]'
+                      : 'bg-[var(--sl-surface-2)] border-[var(--sl-border)] text-[var(--sl-muted)] hover:text-[var(--sl-text)] hover:border-[var(--sl-border-strong)]'
+                  )}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            {filteredExercises.length === 0 ? (
+              <p className="text-xs text-[var(--sl-muted)] py-2">
+                No matching exercises left to add.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pr-1">
+                {filteredExercises.slice(0, 28).map((ex) => (
+                  <button
+                    key={ex.id}
+                    type="button"
+                    onClick={() => handleQuickAddExercise(ex.id)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-[var(--sl-surface-2)] border border-[var(--sl-border)] hover:border-[#55aef2] hover:bg-[#143659]/60 text-[var(--sl-text)] rounded-[2px] transition-colors"
+                  >
+                    <Plus className="w-3 h-3 text-[#55aef2] shrink-0" />
+                    <span>{ex.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Exercise Cards — Auto-expanded with pre-filled starter sets */}
+      <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[var(--sl-bg)]/40">
         {workout.exercises.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-64 text-gray-500 dark:text-gray-400">
-            <Dumbbell className="w-12 h-12 mb-4 opacity-50" />
-            <p className="text-lg font-medium">No exercises yet</p>
-            <p className="text-sm">Click "Add Exercise" to start building your workout</p>
+          <div className="py-12 text-center border border-dashed border-[var(--sl-border)] rounded-[2px]">
+            <Dumbbell className="w-8 h-8 mx-auto mb-2.5 text-[var(--sl-muted)] opacity-60" />
+            <p className="text-sm font-medium text-[var(--sl-text)]">Click an exercise chip above to start</p>
+            <p className="text-xs text-[var(--sl-muted)] mt-1">
+              Each exercise opens automatically with 3 starter sets pre-filled from your last session.
+            </p>
           </div>
         ) : (
-          workout.exercises.map((exercise, _index) => {
+          workout.exercises.map((exercise) => {
             const isExpanded = expandedExercises.has(exercise.id);
-            const stats = calculateExerciseStats(exercise);
-            const exerciseDef = getExercise(exercise.exerciseId);
+            const stats = getExerciseStats(exercise);
 
             return (
-              <Card key={exercise.id} variant="outlined" padding="none" className="overflow-hidden">
-                {/* Exercise Header */}
-                <div className="p-4 bg-gray-50 dark:bg-gray-800/50 border-b border-gray-200 dark:border-gray-700">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3 flex-1 min-w-0">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => toggleExercise(exercise.id)}
-                        className="p-1"
-                        aria-label={isExpanded ? 'Collapse' : 'Expand'}
-                      >
-                        {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleReplicateSets(exercise)}
-                        disabled={exercise.sets.length === 0}
-                        className="gap-1"
-                        aria-label="Replicate sets"
-                        title="Replicate all sets"
-                        icon={<Copy className="w-4 h-4" />}
-                      >
-                        Replicate sets
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="p-1"
-                        onMouseDown={(e) => e.preventDefault()} // Prevent focus
-                      >
-                        <GripVertical className="w-5 h-5 text-gray-400" />
-                      </Button>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="font-medium text-gray-900 dark:text-gray-100 truncate">{exercise.name}</h3>
-                          <span className={cn('px-2 py-0.5 text-xs font-medium rounded-full', getCategoryColor(exercise.category))}>
-                            {exercise.category}
-                          </span>
-                        </div>
-                        {exerciseDef && exerciseDef.muscleGroups.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {exerciseDef.muscleGroups.slice(0, 4).map((mg) => (
-                              <span key={mg} className="px-2 py-0.5 text-xs bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-400 rounded">
-                                {mg.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())}
-                              </span>
-                            ))}
-                            {exerciseDef.muscleGroups.length > 4 && (
-                              <span className="px-2 py-0.5 text-xs bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-400 rounded">
-                                +{exerciseDef.muscleGroups.length - 4} more
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
+              <div
+                key={exercise.id}
+                className="border border-[var(--sl-border)] bg-[var(--sl-surface)] rounded-[2px] overflow-hidden"
+              >
+                {/* Compact Exercise Header */}
+                <div className="px-4 py-2.5 bg-[var(--sl-surface-2)] border-b border-[var(--sl-border)] flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => toggleExercise(exercise.id)}
+                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+                  >
+                    {isExpanded ? (
+                      <ChevronUp className="w-4 h-4 text-[var(--sl-muted)] shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-[var(--sl-muted)] shrink-0" />
+                    )}
+                    <span className="text-sm font-semibold text-[var(--sl-text)] truncate">{exercise.name}</span>
+                    <span className="px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] border border-[var(--sl-border)] text-[var(--sl-muted)] rounded-[1px] shrink-0">
+                      {exercise.category}
+                    </span>
+                  </button>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className="hidden sm:flex items-center gap-3 font-mono text-[11px] text-[var(--sl-muted)] tabular-nums">
+                      <span>{exercise.sets.length} sets</span>
+                      <span>{Math.round(stats.volume).toLocaleString()} vol</span>
+                      {stats.est1RM > 0 && <span className="text-[#85c9fa]">~{stats.est1RM}{unitLabel} 1RM</span>}
                     </div>
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-4 text-sm text-gray-500 dark:text-gray-400 hidden sm:flex">
-                        <span className="flex items-center gap-1">
-                          <Zap className="w-3 h-3" /> {stats.totalSets || exercise.sets.filter((s) => s.completed).length} sets
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3 h-3" /> {Math.round(stats.totalVolume)} vol
-                        </span>
-                        {stats.maxWeight > 0 && (
-                          <span className="flex items-center gap-1">
-                            <AlertCircle className="w-3 h-3" /> {stats.maxWeight}kg × {stats.maxReps}
-                          </span>
-                        )}
-                        {stats.est1RM > 0 && (
-                          <span className="flex items-center gap-1 text-blue-600 dark:text-blue-400 font-medium">
-                            ~{stats.est1RM}kg 1RM
-                          </span>
-                        )}
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleRemoveExercise(exercise.id)}
-                        className="text-red-500 hover:text-red-700"
-                        aria-label="Remove exercise"
-                      >
-                        <Trash2 className="w-5 h-5" />
-                      </Button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeExerciseFromWorkout(workoutId, exercise.id)}
+                      className="p-1 text-[var(--sl-muted)] hover:text-[#e0525c] transition-colors"
+                      aria-label={`Remove ${exercise.name}`}
+                      title="Remove exercise"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
 
-                {/* Exercise Sets - Expanded */}
+                {/* Sets Table */}
                 {isExpanded && (
-                  <div className="p-4 space-y-3 animate-fade-in">
-                    {/* Column Headers */}
-                    <div className="grid grid-cols-12 gap-2 px-2 text-xs font-medium text-gray-500 dark:text-gray-400">
-                      <div className="col-span-1">Set</div>
-                      <div className="col-span-3 sm:col-span-2">Weight ({settings.unitSystem === 'metric' ? 'kg' : 'lbs'})</div>
-                      <div className="col-span-2 sm:col-span-2">Reps</div>
-                      <div className="col-span-3 sm:col-span-3">Volume</div>
-                      <div className="col-span-2 sm:col-span-3">Status</div>
-                      <div className="col-span-1"></div>
+                  <div className="p-3.5 space-y-2">
+                    <div className="grid grid-cols-[36px_1fr_1fr_72px_40px_32px] gap-2 px-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--sl-muted)]">
+                      <div>Set</div>
+                      <div>{unitLabel}</div>
+                      <div>Reps</div>
+                      <div className="text-right">Vol</div>
+                      <div className="text-center">OK</div>
+                      <div />
                     </div>
 
-                    {/* Sets */}
-                    {exercise.sets.length === 0 ? (
-                      <div className="text-center py-4 text-gray-500 dark:text-gray-400">
-                        No sets yet. Click "Add Set" to start tracking.
-                      </div>
-                    ) : (
-                      exercise.sets.map((set, _setIndex) => (
-                        <div key={set.id} className="grid grid-cols-12 gap-2 items-center">
-                          <div className="col-span-1 text-sm font-medium text-gray-500 dark:text-gray-400">
-                            {set.setNumber}
-                          </div>
-                          <div className="col-span-3 sm:col-span-2">
-                            <input
-                              type="number"
-                              step="0.5"
-                              min="0"
-                              max="500"
-                              value={set.weight || ''}
-                              onChange={(e) => handleSetChange(exercise, set, 'weight', parseFloat(e.target.value) || 0)}
-                              className={cn(
-                                'w-full px-3 py-2 text-sm rounded-lg border bg-white dark:bg-gray-800',
-                                'focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent',
-                                set.completed ? 'bg-green-50 dark:bg-green-900/20 border-green-300' : 'border-gray-300 dark:border-gray-600'
-                              )}
-                              placeholder="Weight"
-                            />
-                          </div>
-                          <div className="col-span-2 sm:col-span-2">
-                            <input
-                              type="number"
-                              min="0"
-                              max="100"
-                              value={set.reps || ''}
-                              onChange={(e) => handleSetChange(exercise, set, 'reps', parseInt(e.target.value) || 0)}
-                              className={cn(
-                                'w-full px-3 py-2 text-sm rounded-lg border bg-white dark:bg-gray-800',
-                                'focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent',
-                                set.completed ? 'bg-green-50 dark:bg-green-900/20 border-green-300' : 'border-gray-300 dark:border-gray-600'
-                              )}
-                              placeholder="Reps"
-                            />
-                          </div>
-                          <div className="col-span-3 sm:col-span-3 text-sm font-mono text-gray-600 dark:text-gray-400">
-                            {set.weight > 0 && set.reps > 0 ? `${calculateVolume(set.weight, set.reps)}` : '-'}
-                          </div>
-                          <div className="col-span-2 sm:col-span-3">
-                            <Button
-                              variant={set.completed ? 'primary' : 'outline'}
-                              size="sm"
-                              className="w-full"
-                              onClick={() => handleSetComplete(exercise, set)}
-                            >
-                              {set.completed ? '✓ Done' : 'Mark Done'}
-                            </Button>
-                          </div>
-                          <div className="col-span-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-red-500 hover:text-red-700 p-1"
-                              onClick={() => handleDeleteSet(exercise, set)}
-                              aria-label="Delete set"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                          </div>
+                    {exercise.sets.map((set) => (
+                      <div
+                        key={set.id}
+                        className="grid grid-cols-[36px_1fr_1fr_72px_40px_32px] gap-2 items-center"
+                      >
+                        <div className="pl-1 font-mono text-xs text-[var(--sl-muted)] tabular-nums">
+                          {set.setNumber}
                         </div>
-                      ))
-                    )}
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          max="500"
+                          value={set.weight || ''}
+                          onChange={(e) => handleSetChange(exercise, set, 'weight', parseFloat(e.target.value) || 0)}
+                          placeholder="0"
+                          className={cn(
+                            'w-full px-2.5 py-1.5 text-sm rounded-[2px] border bg-[var(--sl-surface-2)] text-[var(--sl-text)] tabular-nums',
+                            'focus:outline-none focus:ring-1 focus:ring-[#55aef2] focus:border-[#55aef2]',
+                            set.completed ? 'bg-[#55aef2]/10 border-[#55aef2]/60' : 'border-[var(--sl-border)]'
+                          )}
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          max="200"
+                          value={set.reps || ''}
+                          onChange={(e) => handleSetChange(exercise, set, 'reps', parseInt(e.target.value, 10) || 0)}
+                          placeholder="0"
+                          className={cn(
+                            'w-full px-2.5 py-1.5 text-sm rounded-[2px] border bg-[var(--sl-surface-2)] text-[var(--sl-text)] tabular-nums',
+                            'focus:outline-none focus:ring-1 focus:ring-[#55aef2] focus:border-[#55aef2]',
+                            set.completed ? 'bg-[#55aef2]/10 border-[#55aef2]/60' : 'border-[var(--sl-border)]'
+                          )}
+                        />
+                        <div className="text-right font-mono text-xs text-[var(--sl-muted)] tabular-nums">
+                          {set.weight > 0 && set.reps > 0 ? Math.round(calculateVolume(set.weight, set.reps)) : '—'}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleSetComplete(exercise, set)}
+                          aria-label={set.completed ? 'Mark incomplete' : 'Mark complete'}
+                          className={cn(
+                            'h-8 w-full flex items-center justify-center rounded-[2px] border transition-colors',
+                            set.completed
+                              ? 'bg-[#143659] border-[#55aef2] text-[#85c9fa]'
+                              : 'bg-[var(--sl-surface-2)] border-[var(--sl-border)] text-[var(--sl-muted)] hover:border-[#55aef2] hover:text-[var(--sl-text)]'
+                          )}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteSet(workoutId, exercise.id, set.id)}
+                          aria-label="Delete set"
+                          className="h-8 flex items-center justify-center text-[var(--sl-muted)] hover:text-[#e0525c] transition-colors"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
 
-                    {/* Add Set Button */}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => handleAddSet(exercise)}
-                      icon={<Plus className="w-4 h-4" />}
-                    >
-                      Add Set
-                    </Button>
+                    <div className="flex items-center gap-2 pt-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleAddSet(exercise)}
+                        icon={<Plus className="w-3.5 h-3.5" />}
+                      >
+                        Add Set
+                      </Button>
+                      {exercise.sets.length > 0 && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => replicateExerciseSets(workoutId, exercise.id)}
+                          icon={<Copy className="w-3.5 h-3.5" />}
+                        >
+                          Duplicate Sets
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 )}
-              </Card>
+              </div>
             );
           })
         )}
       </div>
 
-      {/* Sticky workout footer */}
-      <div className="sticky bottom-0 z-20 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
-        <div className="flex items-center justify-end gap-3">
-          <Button
-            variant="primary"
-            size="lg"
-            onClick={onFinish}
-            icon={<CheckCircle2 className="w-5 h-5" />}
-          >
-            Finish & complete quest
-          </Button>
-        </div>
+      {/* Clean Sticky Footer */}
+      <div className="px-5 py-3.5 border-t border-[var(--sl-border)] bg-[var(--sl-surface-2)] flex items-center justify-between gap-4">
+        <p className="font-mono text-[11px] text-[var(--sl-muted)] tabular-nums">
+          Sets with weight or reps auto-save on finish.
+        </p>
+        <Button
+          variant="primary"
+          size="md"
+          onClick={onFinish}
+          icon={<CheckCircle2 className="w-4 h-4" />}
+          className="whitespace-nowrap"
+        >
+          Finish &amp; Complete
+        </Button>
       </div>
-
-      {/* Add Exercise Modal */}
-      <Modal
-        isOpen={showAddExercise}
-        onClose={() => setShowAddExercise(false)}
-        title="Add Exercise"
-        size="lg"
-      >
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_180px] gap-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-              <Input
-                placeholder="Search exercises..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
-              />
-            </div>
-            <Select
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-              options={categories.map((c) => ({ value: c, label: c === 'all' ? 'All Categories' : c.charAt(0).toUpperCase() + c.slice(1) }))}
-            />
-          </div>
-          {filteredExercises.length === 0 ? (
-            <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-              <Search className="w-12 h-12 mx-auto mb-4 opacity-50" />
-              <p className="font-medium">
-                {availableExercises.length > 0 ? 'All matching exercises added' : 'No exercises found'}
-              </p>
-              <p className="text-sm">
-                {availableExercises.length > 0
-                  ? 'Remove an exercise from this workout to add it again.'
-                  : 'Try a different search or category.'}
-              </p>
-            </div>
-          ) : (
-            <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
-            {filteredExercises.map((exercise) => (
-              <Button
-                key={exercise.id}
-                variant="outline"
-                className="w-full justify-start gap-3"
-                onClick={() => {
-                  addExerciseToWorkout(workoutId, exercise.id);
-                  setShowAddExercise(false);
-                  setSearchQuery('');
-                }}
-              >
-                <div className={cn('w-2 h-8 rounded', getCategoryColor(exercise.category).replace('text-', 'bg-').replace('dark:bg-', 'dark:bg-'))} />
-                <div className="flex-1 text-left">
-                  <p className="font-medium text-gray-900 dark:text-gray-100">{exercise.name}</p>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">{exercise.category}</p>
-                </div>
-                <Plus className="w-5 h-5 text-gray-400" />
-              </Button>
-            ))}
-            </div>
-          )}
-        </div>
-      </Modal>
 
       <Modal
         isOpen={showSaveTemplate}
         onClose={() => setShowSaveTemplate(false)}
         title="Save Workout Template"
-        description="Save this workout's exercises and set values for reuse"
+        description="Save these exercises and sets for one-click reuse"
       >
         <div className="space-y-4">
           <Input
@@ -502,7 +455,7 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId, onExi
             onChange={(e) => setTemplateName(e.target.value)}
             autoFocus
           />
-          <div className="flex justify-end gap-3">
+          <div className="flex justify-end gap-2.5">
             <Button variant="secondary" onClick={() => setShowSaveTemplate(false)}>Cancel</Button>
             <Button onClick={handleSaveTemplate} disabled={!templateName.trim()}>
               Save Template

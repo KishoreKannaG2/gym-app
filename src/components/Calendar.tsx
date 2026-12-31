@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, CheckCircle2, Target, Flame } from 'lucide-react';
-import { cn, getTodayISO, getDaysInMonth, getFirstDayOfMonth, addDays } from '../utils/helpers';
+import { cn, getTodayISO, getDaysInMonth, getFirstDayOfMonth, addDays, formatDate, parseISODate } from '../utils/helpers';
 import { useGymStore } from '../store';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
@@ -9,115 +9,249 @@ interface CalendarProps {
   view?: 'both' | 'month' | 'year';
 }
 
-export const Calendar: React.FC<CalendarProps> = ({ view = 'both' }) => {
-  const [currentMonth, setCurrentMonth] = useState(new Date());
-  const { gymDays, getStreak, getTotalGymDays, markGymDay, planGymDay, unmarkGymDay } = useGymStore();
+interface DayActivity {
+  dateStr: string;
+  workoutCount: number;
+  setCount: number;
+  volume: number;
+  hasWorkout: boolean;
+  planned: boolean;
+  level: 0 | 1 | 2 | 3 | 4;
+}
 
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function getIntensityLevel(workoutCount: number, setCount: number, volume: number, hasManualMark: boolean): 0 | 1 | 2 | 3 | 4 {
+  if (workoutCount === 0 && !hasManualMark) return 0;
+  if (workoutCount === 0 && hasManualMark) return 1;
+  // Scale gradient cleanly by number of workouts AND session volume/sets
+  if (workoutCount >= 3 || setCount >= 22 || volume >= 8000) return 4;
+  if (workoutCount === 2 || setCount >= 12 || volume >= 4000) return 3;
+  if (setCount >= 5 || volume >= 1000) return 2;
+  return 1;
+}
+
+function computeMaxStreak(sortedActiveDates: string[]): number {
+  if (sortedActiveDates.length === 0) return 0;
+  let maxStreak = 1;
+  let run = 1;
+  for (let i = 1; i < sortedActiveDates.length; i++) {
+    const prev = parseISODate(sortedActiveDates[i - 1]);
+    const curr = parseISODate(sortedActiveDates[i]);
+    const diffDays = Math.round((curr.getTime() - prev.getTime()) / 86400000);
+    if (diffDays === 1) {
+      run++;
+      if (run > maxStreak) maxStreak = run;
+    } else if (diffDays > 1) {
+      run = 1;
+    }
+  }
+  return maxStreak;
+}
+
+export const Calendar: React.FC<CalendarProps> = ({ view = 'both' }) => {
   const today = getTodayISO();
-  const year = currentMonth.getFullYear();
-  const month = currentMonth.getMonth(); // 0-indexed
+  const currentCalendarYear = new Date().getFullYear();
+
+  const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [selectedYear, setSelectedYear] = useState<number>(currentCalendarYear);
+
+  const { workouts, gymDays, getStreak, getTotalGymDays, markGymDay, planGymDay, unmarkGymDay } = useGymStore();
+
+  const monthYear = currentMonth.getFullYear();
+  const month = currentMonth.getMonth();
   const monthName = currentMonth.toLocaleString('default', { month: 'long' });
 
-  const daysInMonth = getDaysInMonth(year, month + 1);
-  const firstDayOfMonth = getFirstDayOfMonth(year, month + 1); // 0 = Sunday
-
-  // Adjust for Monday start (0 = Monday, 6 = Sunday)
+  const daysInMonth = getDaysInMonth(monthYear, month + 1);
+  const firstDayOfMonth = getFirstDayOfMonth(monthYear, month + 1);
   const firstDayMonday = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
 
   const streak = getStreak();
-  const totalThisYear = getTotalGymDays(year);
-  const heatmapStart = useMemo(() => {
-    const januaryFirst = new Date(year, 0, 1);
-    const mondayOffset = (januaryFirst.getDay() + 6) % 7;
-    return new Date(year, 0, 1 - mondayOffset);
-  }, [year]);
+  const totalThisMonthYear = getTotalGymDays(monthYear);
 
-  const heatmapGrid = useMemo(() => {
-    return Array.from({ length: 371 }, (_, index) => {
-      const date = new Date(heatmapStart);
-      date.setDate(heatmapStart.getDate() + index);
-      if (date.getFullYear() !== year) return null;
+  // Build live per-date activity map combining real completed workouts AND manual gymDay entries
+  const activityMap = useMemo(() => {
+    const map = new Map<string, DayActivity>();
 
-      const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-      const day = gymDays.find((item) => item.date === dateStr);
-      return {
-        dateStr,
-        isToday: dateStr === today,
-        isWorkout: day?.hasWorkout === true,
-        isPlanned: day?.planned === true,
-      };
+    const ensure = (dateStr: string): DayActivity => {
+      let entry = map.get(dateStr);
+      if (!entry) {
+        entry = {
+          dateStr,
+          workoutCount: 0,
+          setCount: 0,
+          volume: 0,
+          hasWorkout: false,
+          planned: false,
+          level: 0,
+        };
+        map.set(dateStr, entry);
+      }
+      return entry;
+    };
+
+    const manualMarkedDates = new Set<string>();
+    for (const day of gymDays) {
+      const entry = ensure(day.date);
+      if (day.hasWorkout) {
+        entry.hasWorkout = true;
+        manualMarkedDates.add(day.date);
+      }
+      if (day.planned && !entry.hasWorkout) {
+        entry.planned = true;
+      }
+    }
+
+    for (const w of workouts) {
+      if (!w.completed) continue;
+      const entry = ensure(w.date);
+      entry.hasWorkout = true;
+      entry.planned = false;
+      entry.workoutCount += 1;
+
+      for (const ex of w.exercises) {
+        for (const s of ex.sets) {
+          if (s.completed || s.weight > 0 || s.reps > 0) {
+            entry.setCount += 1;
+            entry.volume += (s.weight || 0) * (s.reps || 0);
+          }
+        }
+      }
+    }
+
+    for (const [dateStr, entry] of map.entries()) {
+      entry.level = getIntensityLevel(
+        entry.workoutCount,
+        entry.setCount,
+        entry.volume,
+        manualMarkedDates.has(dateStr)
+      );
+    }
+
+    return map;
+  }, [workouts, gymDays]);
+
+  // All available years in dropdown (current year + any year with logged data)
+  const availableYears = useMemo(() => {
+    const years = new Set<number>([currentCalendarYear]);
+    for (const dateStr of activityMap.keys()) {
+      const y = Number(dateStr.slice(0, 4));
+      if (!Number.isNaN(y) && y > 2000 && y < 2100) years.add(y);
+    }
+    return Array.from(years).sort((a, b) => b - a);
+  }, [activityMap, currentCalendarYear]);
+
+  // Stats for selectedYear (LeetCode header metrics)
+  const yearStats = useMemo(() => {
+    const prefix = `${selectedYear}-`;
+    let totalWorkoutsCount = 0;
+    const activeDates: string[] = [];
+
+    for (const [dateStr, entry] of activityMap.entries()) {
+      if (!dateStr.startsWith(prefix) || !entry.hasWorkout) continue;
+      activeDates.push(dateStr);
+      totalWorkoutsCount += Math.max(1, entry.workoutCount);
+    }
+
+    activeDates.sort();
+    return {
+      totalWorkoutsCount,
+      activeDays: activeDates.length,
+      maxStreak: computeMaxStreak(activeDates),
+    };
+  }, [activityMap, selectedYear]);
+
+  // Build 12 separate month blocks matching LeetCode's exact spacing & centered labels
+  const monthBlocks = useMemo(() => {
+    return MONTH_NAMES.map((label, mIdx) => {
+      const totalDays = new Date(selectedYear, mIdx + 1, 0).getDate();
+      // Sunday = 0 .. Saturday = 6 (matches LeetCode screenshot layout)
+      const firstWeekday = new Date(selectedYear, mIdx, 1).getDay();
+      const cells: (DayActivity | null)[] = [];
+
+      for (let i = 0; i < firstWeekday; i++) {
+        cells.push(null);
+      }
+
+      for (let d = 1; d <= totalDays; d++) {
+        const dateStr = `${selectedYear}-${String(mIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const existing = activityMap.get(dateStr);
+        cells.push(
+          existing ?? {
+            dateStr,
+            workoutCount: 0,
+            setCount: 0,
+            volume: 0,
+            hasWorkout: false,
+            planned: false,
+            level: 0,
+          }
+        );
+      }
+
+      // Pad trailing cells to full week columns so every month grid is rectangular
+      while (cells.length % 7 !== 0) {
+        cells.push(null);
+      }
+
+      const columns = cells.length / 7;
+      return { label, monthIndex: mIdx, cells, columns };
     });
-  }, [year, gymDays, heatmapStart, today]);
-
-  const monthLabels = useMemo(() => {
-    return Array.from({ length: 12 }, (_, month) => {
-      const first = new Date(year, month, 1);
-      const diff = Math.round((first.getTime() - heatmapStart.getTime()) / 86400000);
-      return {
-        label: first.toLocaleString('default', { month: 'short' }),
-        column: Math.floor(diff / 7) + 1,
-      };
-    });
-  }, [year, heatmapStart]);
+  }, [selectedYear, activityMap]);
 
   const getDayStatus = (dateStr: string) => {
-    const day = gymDays.find((d) => d.date === dateStr);
-    if (!day) return 'empty';
-    if (day.hasWorkout) return 'workout';
-    if (day.planned) return 'planned';
+    const entry = activityMap.get(dateStr);
+    if (!entry) return 'empty';
+    if (entry.hasWorkout) return 'workout';
+    if (entry.planned) return 'planned';
     return 'empty';
   };
 
-  const handleDayClick = (day: number) => {
-    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const handleDayClick = (dateStr: string) => {
     const status = getDayStatus(dateStr);
-
-    if (status === 'workout') {
+    if (status === 'workout' || status === 'planned') {
       unmarkGymDay(dateStr);
-    } else if (status === 'planned') {
-      unmarkGymDay(dateStr);
-    } else if (dateStr > today) {
-      planGymDay(dateStr);
-    } else if (dateStr === today) {
+    } else if (dateStr >= today) {
       planGymDay(dateStr);
     } else {
       markGymDay(dateStr);
     }
   };
 
-  const renderDay = (day: number) => {
-    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const renderMonthViewDay = (day: number) => {
+    const dateStr = formatDate(new Date(monthYear, month, day));
     const isToday = dateStr === today;
     const isFuture = dateStr > today;
     const status = getDayStatus(dateStr);
 
-    const baseClasses = 'relative aspect-square flex flex-col items-center justify-center text-sm font-medium transition-all duration-200 rounded-lg';
+    const baseClasses =
+      'relative aspect-square flex flex-col items-center justify-center text-sm font-medium transition-colors duration-150 rounded-[2px] border';
 
     let variantClasses = '';
     let indicator = null;
 
     switch (status) {
       case 'workout':
-        variantClasses = 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400';
-        indicator = <CheckCircle2 className="w-4 h-4 text-green-600 dark:text-green-400" />;
+        variantClasses = 'bg-[#55aef2]/20 border-[#55aef2]/50 text-[#edf6ff]';
+        indicator = <CheckCircle2 className="w-3.5 h-3.5 text-[#55aef2]" />;
         break;
       case 'planned':
-        variantClasses = 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300';
+        variantClasses = 'bg-[#244e7d]/25 border-[#3c7cb8]/50 text-[#9fcbf2]';
         break;
       default:
         if (isToday) {
-          variantClasses = 'bg-blue-500 text-white shadow-lg';
+          variantClasses = 'bg-[#143659] border-[#55aef2] text-[#f0f7ff]';
         } else if (isFuture) {
-          variantClasses = 'text-gray-600 dark:text-gray-400 hover:bg-amber-50 dark:hover:bg-amber-900/20 cursor-pointer';
+          variantClasses = 'border-transparent text-[var(--sl-muted)] hover:bg-[var(--sl-surface-2)] cursor-pointer';
         } else {
-          variantClasses = 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer';
+          variantClasses = 'border-transparent text-[var(--sl-muted)] hover:bg-[var(--sl-surface-2)] cursor-pointer';
         }
     }
 
     return (
       <button
-        onClick={() => handleDayClick(day)}
-        className={cn(baseClasses, variantClasses, isToday && 'ring-2 ring-blue-500 ring-offset-2 ring-offset-white dark:ring-offset-gray-900')}
+        onClick={() => handleDayClick(dateStr)}
+        className={cn(baseClasses, variantClasses, isToday && 'ring-1 ring-[#85c9fa]')}
         aria-label={dateStr}
         aria-pressed={status === 'workout' || status === 'planned'}
       >
@@ -127,236 +261,248 @@ export const Calendar: React.FC<CalendarProps> = ({ view = 'both' }) => {
     );
   };
 
-  // Generate calendar grid
   const weeks = useMemo(() => {
-    const weeks: (number | null)[][] = [];
+    const list: (number | null)[][] = [];
     let week: (number | null)[] = [];
-
-    // Add leading empty days
-    for (let i = 0; i < firstDayMonday; i++) {
-      week.push(null);
-    }
-
+    for (let i = 0; i < firstDayMonday; i++) week.push(null);
     for (let day = 1; day <= daysInMonth; day++) {
       week.push(day);
       if (week.length === 7) {
-        weeks.push(week);
+        list.push(week);
         week = [];
       }
     }
+    while (week.length > 0 && week.length < 7) week.push(null);
+    if (week.length > 0) list.push(week);
+    return list;
+  }, [daysInMonth, firstDayMonday]);
 
-    // Add trailing empty days
-    while (week.length > 0 && week.length < 7) {
-      week.push(null);
+  const getLevelClass = (cell: DayActivity): string => {
+    if (cell.planned && !cell.hasWorkout) {
+      return 'bg-[#173654] border border-[#3a7cb8]';
     }
-    if (week.length > 0) weeks.push(week);
+    switch (cell.level) {
+      case 4:
+        return 'bg-[#7cd1ff] shadow-[0_0_6px_rgba(124,209,255,0.45)]';
+      case 3:
+        return 'bg-[#3b98e6]';
+      case 2:
+        return 'bg-[#1e6eb0]';
+      case 1:
+        return 'bg-[#14436b]';
+      default:
+        return 'bg-[#e3eaf2] dark:bg-[#141f2f]';
+    }
+  };
 
-    return weeks;
-  }, [year, month, daysInMonth, firstDayMonday]);
+  const formatTooltip = (cell: DayActivity): string => {
+    const dateLabel = parseISODate(cell.dateStr).toLocaleDateString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    if (cell.hasWorkout) {
+      const count = Math.max(1, cell.workoutCount);
+      const volText = cell.volume > 0 ? ` · ${Math.round(cell.volume).toLocaleString()} vol` : '';
+      const setsText = cell.setCount > 0 ? ` · ${cell.setCount} sets` : '';
+      return `${count} workout${count !== 1 ? 's' : ''}${setsText}${volText} on ${dateLabel}`;
+    }
+    if (cell.planned) return `Planned session on ${dateLabel}`;
+    return `No workouts on ${dateLabel}`;
+  };
 
   return (
     <div className="space-y-6">
       {(view === 'both' || view === 'month') && (
         <>
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card padding="md">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-orange-100 dark:bg-orange-900/30 rounded-xl">
-              <Flame className="w-6 h-6 text-orange-600 dark:text-orange-400" />
-            </div>
-            <div>
-              <p className="text-3xl font-bold text-gray-900 dark:text-gray-100">{streak}</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Day Streak</p>
-            </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <Card padding="md" className="system-stat-card">
+              <div className="flex items-center gap-3">
+                <Flame className="w-5 h-5 text-[var(--sl-danger)]" />
+                <div>
+                  <p className="text-2xl font-semibold text-[var(--sl-text)] tabular-nums">{streak}</p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--sl-muted)]">Day Streak</p>
+                </div>
+              </div>
+            </Card>
+            <Card padding="md" className="system-stat-card">
+              <div className="flex items-center gap-3">
+                <CheckCircle2 className="w-5 h-5 text-[var(--sl-accent)]" />
+                <div>
+                  <p className="text-2xl font-semibold text-[var(--sl-text)] tabular-nums">{totalThisMonthYear}</p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--sl-muted)]">Active Days ({monthYear})</p>
+                </div>
+              </div>
+            </Card>
+            <Card padding="md" className="system-stat-card">
+              <div className="flex items-center gap-3">
+                <Target className="w-5 h-5 text-[var(--sl-accent)]" />
+                <div>
+                  <p className="text-2xl font-semibold text-[var(--sl-text)] tabular-nums">
+                    {Math.round(
+                      (totalThisMonthYear /
+                        (monthYear === currentCalendarYear
+                          ? Math.max(1, Math.ceil((Date.now() - new Date(monthYear, 0, 1).getTime()) / 86400000 / 7))
+                          : 52)) *
+                        100
+                    )}
+                    %
+                  </p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--sl-muted)]">Weekly Consistency</p>
+                </div>
+              </div>
+            </Card>
           </div>
-        </Card>
 
-        <Card padding="md">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-green-100 dark:bg-green-900/30 rounded-xl">
-              <CheckCircle2 className="w-6 h-6 text-green-600 dark:text-green-400" />
+          <Card padding="lg" className="system-panel">
+            <div className="flex items-center justify-between mb-6 pb-3 border-b border-[var(--sl-border)]">
+              <Button variant="ghost" size="sm" onClick={() => setCurrentMonth(addDays(currentMonth, -31))} aria-label="Previous month">
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+              <div className="flex items-center gap-2.5">
+                <CalendarIcon className="w-4 h-4 text-[var(--sl-accent)]" />
+                <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-[var(--sl-text)]">
+                  {monthName} {monthYear}
+                </h2>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => setCurrentMonth(addDays(currentMonth, 31))} aria-label="Next month">
+                <ChevronRight className="w-4 h-4" />
+              </Button>
             </div>
-            <div>
-              <p className="text-3xl font-bold text-gray-900 dark:text-gray-100">{totalThisYear}</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Gym Days This Year</p>
-            </div>
-          </div>
-        </Card>
 
-        <Card padding="md">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-blue-100 dark:bg-blue-900/30 rounded-xl">
-              <Target className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-            </div>
-            <div>
-              <p className="text-3xl font-bold text-gray-900 dark:text-gray-100">
-                {Math.round((totalThisYear / (year === new Date().getFullYear() ? Math.max(1, Math.ceil((Date.now() - new Date(year, 0, 1).getTime()) / 86400000 / 7)) : 52)) * 100)}%
-              </p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Weekly Consistency</p>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      {/* Calendar */}
-      <Card padding="lg">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <Button variant="ghost" size="sm" onClick={() => setCurrentMonth(addDays(currentMonth, -31))} aria-label="Previous month">
-            <ChevronLeft className="w-5 h-5" />
-          </Button>
-          <div className="flex items-center gap-4">
-            <CalendarIcon className="w-5 h-5 text-gray-500 dark:text-gray-400" />
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
-              {monthName} {year}
-            </h2>
-          </div>
-          <Button variant="ghost" size="sm" onClick={() => setCurrentMonth(addDays(currentMonth, 31))} aria-label="Next month">
-            <ChevronRight className="w-5 h-5" />
-          </Button>
-        </div>
-
-        {/* Weekday headers */}
-        <div className="grid grid-cols-7 gap-1 mb-2">
-          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
-            <div key={day} className="text-center text-xs font-medium text-gray-500 dark:text-gray-400 py-2">
-              {day}
-            </div>
-          ))}
-        </div>
-
-        {/* Calendar grid */}
-        <div className="grid grid-cols-7 gap-1">
-          {weeks.map((week, weekIndex) => (
-            <div key={weekIndex} className="contents">
-              {week.map((day, dayIndex) => (
-                <div key={dayIndex} className="min-h-[80px]">
-                  {day ? renderDay(day) : <div className="aspect-square" />}
+            <div className="grid grid-cols-7 gap-1 mb-2">
+              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
+                <div key={day} className="text-center font-mono text-[10px] uppercase text-[var(--sl-muted)] py-1.5">
+                  {day}
                 </div>
               ))}
             </div>
-          ))}
-        </div>
 
-        {/* Legend */}
-        <div className="flex items-center justify-center gap-6 mt-6 pt-4 border-t border-gray-200 dark:border-gray-700">
-          <div className="flex items-center gap-2">
-            <div className="w-4 h-4 bg-green-100 dark:bg-green-900/30 rounded border border-green-300 dark:border-green-700" />
-            <span className="text-sm text-gray-600 dark:text-gray-400">Workout completed</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-4 h-4 bg-amber-100 dark:bg-amber-900/30 rounded border border-amber-300 dark:border-amber-700" />
-            <span className="text-sm text-gray-600 dark:text-gray-400">Gym planned</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-4 h-4 bg-blue-500 rounded" />
-            <span className="text-sm text-gray-600 dark:text-gray-400">Today</span>
-          </div>
-        </div>
-      </Card>
+            <div className="grid grid-cols-7 gap-1.5">
+              {weeks.map((week, weekIndex) => (
+                <div key={weekIndex} className="contents">
+                  {week.map((day, dayIndex) => (
+                    <div key={dayIndex} className="min-h-[68px]">
+                      {day ? renderMonthViewDay(day) : <div className="aspect-square" />}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </Card>
         </>
       )}
 
-      {/* Year Activity */}
+      {/* LeetCode-style Annual Activity Heatmap (separated month blocks + multi-level gradient) */}
       {(view === 'both' || view === 'year') && (
-      <Card padding="lg" className="system-panel">
-        <div className="flex items-center justify-between mb-5 pb-3 border-b border-[var(--sl-border)]">
-          <div>
-            <p className="sl-eyebrow">Annual Log</p>
-            <h3 className="mt-1 text-sm font-semibold uppercase tracking-[0.1em] text-[var(--sl-text)]">
-              {year} Attendance Matrix
-            </h3>
-          </div>
-          <span className="font-mono text-xs text-[var(--sl-muted)] tabular-nums">{totalThisYear} DAYS</span>
-        </div>
-        <div className="overflow-x-auto">
-          <div className="min-w-[690px]">
-            <div
-              className="grid mb-2 ml-9"
-              style={{ gridTemplateColumns: 'repeat(53, 12px)', columnGap: '3px' }}
+        <Card padding="lg" className="system-panel sl-reticle">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-5">
+            <div>
+              <div className="flex items-baseline gap-2 flex-wrap">
+                <span className="text-2xl font-bold text-[var(--sl-text)] tabular-nums leading-none">
+                  {yearStats.totalWorkoutsCount}
+                </span>
+                <span className="text-sm text-[var(--sl-muted)]">
+                  workout{yearStats.totalWorkoutsCount !== 1 ? 's' : ''} in {selectedYear}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[var(--sl-muted)]">
+                <span>
+                  Total active days:{' '}
+                  <strong className="font-semibold text-[var(--sl-text)] tabular-nums">{yearStats.activeDays}</strong>
+                </span>
+                <span>
+                  Max streak:{' '}
+                  <strong className="font-semibold text-[var(--sl-text)] tabular-nums">{yearStats.maxStreak}</strong>
+                </span>
+                {selectedYear === currentCalendarYear && (
+                  <span>
+                    Current streak:{' '}
+                    <strong className="font-semibold text-[var(--sl-accent)] tabular-nums">{streak}</strong>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <select
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(Number(e.target.value))}
+              aria-label="Select year"
+              className="self-start rounded-[2px] border border-[var(--sl-border)] bg-[var(--sl-surface-2)] text-[var(--sl-text)] font-mono text-xs px-3 py-1.5 focus:outline-none focus:border-[var(--sl-accent)] cursor-pointer"
             >
-              {monthLabels.map(({ label, column }) => (
-                <div
-                  key={label}
-                  className="font-mono text-[10px] uppercase text-[var(--sl-muted)]"
-                  style={{ gridColumn: `${column} / span 3` }}
-                >
-                  {label}
+              {availableYears.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="overflow-x-auto pb-1">
+            <div className="flex items-start justify-between gap-3 min-w-[780px]">
+              {monthBlocks.map((block) => (
+                <div key={block.label} className="flex flex-col items-center gap-2 shrink-0">
+                  <div
+                    className="grid"
+                    style={{
+                      gridTemplateRows: 'repeat(7, 11px)',
+                      gridAutoFlow: 'column',
+                      gridAutoColumns: '11px',
+                      gap: '3px',
+                    }}
+                  >
+                    {block.cells.map((cell, idx) => {
+                      if (!cell) {
+                        return <div key={`empty-${block.monthIndex}-${idx}`} className="w-[11px] h-[11px]" />;
+                      }
+                      const isToday = cell.dateStr === today;
+                      return (
+                        <button
+                          key={cell.dateStr}
+                          type="button"
+                          onClick={() => handleDayClick(cell.dateStr)}
+                          title={formatTooltip(cell)}
+                          aria-label={formatTooltip(cell)}
+                          className={cn(
+                            'w-[11px] h-[11px] rounded-[2px] transition-transform duration-100 hover:scale-125 focus:outline-none',
+                            getLevelClass(cell),
+                            isToday && 'ring-1 ring-[#e6edf5] ring-offset-1 ring-offset-[var(--sl-surface)]'
+                          )}
+                        />
+                      );
+                    })}
+                  </div>
+                  <span className="font-mono text-[11px] text-[var(--sl-muted)] tracking-[0.04em]">
+                    {block.label}
+                  </span>
                 </div>
               ))}
             </div>
-            <div className="flex gap-3">
-              <div
-                className="grid shrink-0 font-mono text-[10px] text-[var(--sl-muted)]"
-                style={{ gridTemplateRows: 'repeat(7, 12px)', rowGap: '3px' }}
-              >
-                {['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map((label, index) => (
-                  <span key={index} className="leading-[12px]">{label}</span>
-                ))}
+          </div>
+
+          <div className="mt-4 pt-3 border-t border-[var(--sl-border)] flex flex-wrap items-center justify-between gap-3 font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--sl-muted)]">
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-1.5">
+                <div className="w-[10px] h-[10px] rounded-[2px] bg-[#173654] border border-[#3a7cb8]" />
+                <span>Planned</span>
               </div>
-              <div
-                className="grid"
-                style={{
-                  gridTemplateRows: 'repeat(7, 12px)',
-                  gridAutoFlow: 'column',
-                  gridAutoColumns: '12px',
-                  columnGap: '3px',
-                  rowGap: '3px',
-                }}
-              >
-                {heatmapGrid.map((item, index) => {
-                  if (!item) return <div key={index} />;
-                  const cellClass = item.isToday
-                    ? item.isWorkout
-                      ? 'bg-[#55aef2] ring-1 ring-[#e6edf5] ring-offset-1 ring-offset-[var(--sl-surface)]'
-                      : item.isPlanned
-                        ? 'bg-[#2a67a8] ring-1 ring-[#e6edf5] ring-offset-1 ring-offset-[var(--sl-surface)]'
-                        : 'bg-[#193b61] ring-1 ring-[#55aef2] ring-offset-1 ring-offset-[var(--sl-surface)]'
-                    : item.isWorkout
-                      ? 'bg-[#55aef2] dark:bg-[#55aef2]'
-                      : item.isPlanned
-                        ? 'bg-[#94bbe0] dark:bg-[#244e7d]'
-                        : 'bg-[#e3eaf2] dark:bg-[#101c2d]';
-                  const label = item.isWorkout
-                    ? 'Session completed'
-                    : item.isPlanned
-                      ? 'Session planned'
-                      : item.isToday
-                        ? 'Today'
-                        : 'Rest / No log';
-                  return (
-                    <div
-                      key={item.dateStr}
-                      className={cn('w-3 h-3 rounded-[1px] transition-colors', cellClass)}
-                      title={`${item.dateStr}: ${label}`}
-                      aria-label={`${item.dateStr}: ${label}`}
-                    />
-                  );
-                })}
+              <div className="flex items-center gap-1.5">
+                <div className="w-[10px] h-[10px] rounded-[2px] bg-[#141f2f] ring-1 ring-[#e6edf5]" />
+                <span>Today</span>
               </div>
             </div>
+            <div className="flex items-center gap-1.5">
+              <span>Less</span>
+              <span className="w-[10px] h-[10px] rounded-[2px] bg-[#e3eaf2] dark:bg-[#141f2f]" />
+              <span className="w-[10px] h-[10px] rounded-[2px] bg-[#14436b]" />
+              <span className="w-[10px] h-[10px] rounded-[2px] bg-[#1e6eb0]" />
+              <span className="w-[10px] h-[10px] rounded-[2px] bg-[#3b98e6]" />
+              <span className="w-[10px] h-[10px] rounded-[2px] bg-[#7cd1ff]" />
+              <span>More</span>
+            </div>
           </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-5 mt-5 font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--sl-muted)]">
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-[1px] bg-[#193b61] ring-1 ring-[#55aef2]" />
-            <span>Today</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-[1px] bg-[#55aef2]" />
-            <span>Cleared</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-[1px] bg-[#244e7d]" />
-            <span>Planned</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded-[1px] bg-[#e3eaf2] dark:bg-[#101c2d]" />
-            <span>No Log</span>
-          </div>
-        </div>
-      </Card>
+        </Card>
       )}
     </div>
   );

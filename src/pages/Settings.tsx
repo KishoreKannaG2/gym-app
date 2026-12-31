@@ -45,10 +45,10 @@ export const Settings: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div className="border-b border-[var(--sl-border)] pb-4">
+      <div className="sl-page-banner sl-reticle">
         <p className="sl-eyebrow">// System Config</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--sl-text)]">Settings</h1>
-        <p className="mt-0.5 text-sm text-[var(--sl-muted)]">Configure interface theme, units, goals, and local backups.</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Settings</h1>
+        <p className="sl-banner-copy mt-0.5 text-sm">Configure interface theme, units, weekly goals, and local backups.</p>
       </div>
 
       {/* Appearance */}

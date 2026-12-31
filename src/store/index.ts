@@ -11,7 +11,7 @@ import type {
   WorkoutTemplate
 } from '../types';
 import { DEFAULT_EXERCISES } from '../types';
-import { generateId, getTodayISO, calculate1RM, formatDate } from '../utils/helpers';
+import { generateId, getTodayISO, calculate1RM, formatDate, addDays } from '../utils/helpers';
 
 interface GymStore {
   // Workouts
@@ -204,10 +204,26 @@ export const useGymStore = create<GymStore>()(
       },
 
       deleteWorkout: (id) => {
-        set((state) => ({
-          workouts: state.workouts.filter((w) => w.id !== id),
-          gymDays: state.gymDays.map((d) => (d.workoutId === id ? { ...d, workoutId: undefined, hasWorkout: false } : d)),
-        }));
+        set((state) => {
+          const target = state.workouts.find((w) => w.id === id);
+          const remainingWorkouts = state.workouts.filter((w) => w.id !== id);
+          const hasOtherCompletedOnDate = target
+            ? remainingWorkouts.some((w) => w.date === target.date && w.completed)
+            : false;
+
+          return {
+            workouts: remainingWorkouts,
+            gymDays: target
+              ? state.gymDays.map((d) =>
+                  d.date === target.date && !hasOtherCompletedOnDate
+                    ? { ...d, workoutId: undefined, hasWorkout: false }
+                    : d.workoutId === id
+                      ? { ...d, workoutId: remainingWorkouts.find((w) => w.date === target.date && w.completed)?.id }
+                      : d
+                )
+              : state.gymDays,
+          };
+        });
       },
 
       getWorkout: (id) => get().workouts.find((w) => w.id === id),
@@ -238,11 +254,25 @@ export const useGymStore = create<GymStore>()(
         if (workout) {
           const endTime = new Date().toISOString();
           const startTime = workout.startTime ? new Date(workout.startTime) : new Date();
-          const duration = Math.round((new Date(endTime).getTime() - startTime.getTime()) / 60000);
+          const duration = Math.max(1, Math.round((new Date(endTime).getTime() - startTime.getTime()) / 60000));
 
           set((state) => ({
             workouts: state.workouts.map((w) =>
-              w.id === id ? { ...w, completed: true, endTime, duration } : w
+              w.id === id
+                ? {
+                    ...w,
+                    completed: true,
+                    endTime,
+                    duration,
+                    // Auto-complete sets that have weight or reps logged so volume/progress updates immediately
+                    exercises: w.exercises.map((exercise) => ({
+                      ...exercise,
+                      sets: exercise.sets.map((s) =>
+                        s.completed || s.weight > 0 || s.reps > 0 ? { ...s, completed: true } : s
+                      ),
+                    })),
+                  }
+                : w
             ),
             currentWorkout: state.currentWorkout?.id === id ? null : state.currentWorkout,
             gymDays: state.gymDays.some((d) => d.date === workout.date)
@@ -263,8 +293,30 @@ export const useGymStore = create<GymStore>()(
         const exercise = get().getExercise(exerciseId);
         if (!exercise) return;
 
-        const workout = get().workouts.find((w) => w.id === workoutId);
+        const state = get();
+        const workout = state.workouts.find((w) => w.id === workoutId);
         if (!workout) return;
+
+        // Prefill sets from the most recent completed session for this exercise (zero re-typing!)
+        const previousWorkout = state.workouts
+          .filter((w) => w.completed && w.id !== workoutId && w.exercises.some((e) => e.exerciseId === exerciseId))
+          .sort((a, b) => b.date.localeCompare(a.date))[0];
+        const previousExercise = previousWorkout?.exercises.find((e) => e.exerciseId === exerciseId);
+
+        const initialSets: ExerciseSet[] =
+          previousExercise && previousExercise.sets.length > 0
+            ? previousExercise.sets.map((s, idx) => ({
+                id: generateId(),
+                setNumber: idx + 1,
+                weight: s.weight,
+                reps: s.reps,
+                completed: false,
+              }))
+            : [
+                { id: generateId(), setNumber: 1, weight: 0, reps: 0, completed: false },
+                { id: generateId(), setNumber: 2, weight: 0, reps: 0, completed: false },
+                { id: generateId(), setNumber: 3, weight: 0, reps: 0, completed: false },
+              ];
 
         const newExercise: WorkoutExercise = {
           id: generateId(),
@@ -272,12 +324,12 @@ export const useGymStore = create<GymStore>()(
           name: exercise.name,
           category: exercise.category,
           muscleGroups: exercise.muscleGroups,
-          sets: [],
+          sets: initialSets,
           order: workout.exercises.length,
         };
 
-        set((state) => ({
-          workouts: state.workouts.map((w) =>
+        set((prev) => ({
+          workouts: prev.workouts.map((w) =>
             w.id === workoutId
               ? { ...w, exercises: [...w.exercises, newExercise] }
               : w
@@ -477,35 +529,44 @@ export const useGymStore = create<GymStore>()(
       },
 
       getStreak: () => {
-        const days = get().gymDays.filter((d) => d.hasWorkout).map((d) => d.date).sort().reverse();
-        if (days.length === 0) return 0;
+        const activeDates = new Set<string>();
+        get().gymDays.forEach((d) => {
+          if (d.hasWorkout) activeDates.add(d.date);
+        });
+        get().workouts.forEach((w) => {
+          if (w.completed) activeDates.add(w.date);
+        });
+        if (activeDates.size === 0) return 0;
 
         let streak = 0;
-        const today = getTodayISO();
-        let checkDate = today;
-
-        // If today is a gym day, start from today
-        const hasToday = days.includes(today);
-        if (!hasToday) {
-          // Check yesterday
-          const yesterday = formatDate(new Date(Date.now() - 86400000));
-          if (!days.includes(yesterday)) return 0;
-          checkDate = yesterday;
+        const todayDate = new Date();
+        let cursor = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate());
+        if (!activeDates.has(formatDate(cursor))) {
+          cursor = addDays(cursor, -1);
+          if (!activeDates.has(formatDate(cursor))) return 0;
         }
 
-        while (days.includes(checkDate)) {
+        while (activeDates.has(formatDate(cursor))) {
           streak++;
-          checkDate = formatDate(new Date(new Date(checkDate).getTime() - 86400000));
+          cursor = addDays(cursor, -1);
         }
 
         return streak;
       },
 
       getTotalGymDays: (year) => {
+        const activeDates = new Set<string>();
+        get().gymDays.forEach((d) => {
+          if (d.hasWorkout) activeDates.add(d.date);
+        });
+        get().workouts.forEach((w) => {
+          if (w.completed) activeDates.add(w.date);
+        });
         if (year) {
-          return get().gymDays.filter((d) => d.hasWorkout && d.date.startsWith(String(year))).length;
+          const prefix = `${year}-`;
+          return Array.from(activeDates).filter((date) => date.startsWith(prefix)).length;
         }
-        return get().gymDays.filter((d) => d.hasWorkout).length;
+        return activeDates.size;
       },
 
       // Progress actions
@@ -521,12 +582,13 @@ export const useGymStore = create<GymStore>()(
           const exercise = workout.exercises.find((e) => e.exerciseId === exerciseId);
           if (!exercise) continue;
 
-          const completedSets = exercise.sets.filter((s) => s.completed);
-          if (completedSets.length === 0) continue;
+          // Include completed sets, or logged sets with weight/reps entered
+          const loggedSets = exercise.sets.filter((s) => s.completed || s.weight > 0 || s.reps > 0);
+          if (loggedSets.length === 0) continue;
 
-          const maxWeight = Math.max(...completedSets.map((s) => s.weight));
-          const maxReps = Math.max(...completedSets.map((s) => s.reps));
-          const totalVolume = completedSets.reduce((sum, s) => sum + s.weight * s.reps, 0);
+          const maxWeight = Math.max(...loggedSets.map((s) => s.weight));
+          const maxReps = Math.max(...loggedSets.map((s) => s.reps));
+          const totalVolume = loggedSets.reduce((sum, s) => sum + s.weight * s.reps, 0);
           const estimated1RM = calculate1RM(maxWeight, maxReps);
 
           dataPoints.push({
@@ -622,6 +684,7 @@ export const useGymStore = create<GymStore>()(
           ...currentState,
           ...persisted,
           exercises: [...DEFAULT_EXERCISES, ...customExercises],
+          templates: Array.isArray(persisted.templates) ? persisted.templates : [],
         };
       },
       partialize: (state) => ({
@@ -629,6 +692,7 @@ export const useGymStore = create<GymStore>()(
         exercises: state.exercises.filter((e) => e.isCustom),
         gymDays: state.gymDays,
         settings: state.settings,
+        templates: state.templates,
       }),
     }
   )

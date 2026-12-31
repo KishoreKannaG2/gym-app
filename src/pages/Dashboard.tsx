@@ -11,7 +11,7 @@ import {
   Calendar,
   ArrowUpRight
 } from 'lucide-react';
-import { getTodayISO, formatDuration, getRelativeTime } from '../utils/helpers';
+import { getTodayISO, formatDuration, getRelativeTime, parseISODate } from '../utils/helpers';
 import { useGymStore } from '../store';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Button, Input } from '../components/ui';
@@ -57,8 +57,8 @@ export const Dashboard: React.FC = () => {
     .filter((workout) => workout.completed)
     .reduce((sum, workout) => sum + workout.exercises.reduce((exerciseSum, exercise) =>
       exerciseSum + exercise.sets
-        .filter((set) => set.completed)
-        .reduce((volume, set) => volume + set.weight * set.reps, 0), 0), 0);
+        .filter((set) => set.completed || set.weight > 0 || set.reps > 0)
+        .reduce((volume, set) => volume + (set.weight || 0) * (set.reps || 0), 0), 0), 0);
 
   const recentWorkouts = workouts
     .filter((workout) => workout.completed)
@@ -70,11 +70,19 @@ export const Dashboard: React.FC = () => {
   weekStart.setHours(0, 0, 0, 0);
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekStart.getDate() + 6);
-  const currentWeekDays = gymDays.filter((day) =>
-    day.hasWorkout &&
-    new Date(`${day.date}T00:00:00`) >= weekStart &&
-    new Date(`${day.date}T00:00:00`) <= weekEnd
-  ).length;
+  weekEnd.setHours(23, 59, 59, 999);
+  const activeDatesThisWeek = new Set<string>();
+  gymDays.forEach((day) => {
+    if (!day.hasWorkout) return;
+    const d = parseISODate(day.date);
+    if (d >= weekStart && d <= weekEnd) activeDatesThisWeek.add(day.date);
+  });
+  workouts.forEach((workout) => {
+    if (!workout.completed) return;
+    const d = parseISODate(workout.date);
+    if (d >= weekStart && d <= weekEnd) activeDatesThisWeek.add(workout.date);
+  });
+  const currentWeekDays = activeDatesThisWeek.size;
 
   const weeklyGoal = Math.max(1, settings.weeklyGoal || 4);
   const weeklyPct = Math.min(100, (currentWeekDays / weeklyGoal) * 100);
@@ -359,9 +367,8 @@ export const Dashboard: React.FC = () => {
       <Modal
         isOpen={!!activeWorkoutId}
         onClose={() => setActiveWorkoutId(null)}
-        title="Active Session"
         size="full"
-        showCloseButton={true}
+        showCloseButton={false}
         closeOnOverlayClick={false}
         closeOnEscape={true}
       >

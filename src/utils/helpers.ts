@@ -3,19 +3,26 @@ export function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 }
 
-/** Format date as YYYY-MM-DD */
+/** Format date as local YYYY-MM-DD (avoids UTC off-by-one shifts) */
 export function formatDate(date: Date): string {
-  return date.toISOString().split('T')[0];
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
-/** Get today's date as YYYY-MM-DD */
+/** Get today's local date as YYYY-MM-DD */
 export function getTodayISO(): string {
   return formatDate(new Date());
 }
 
-/** Parse ISO date string to Date object */
+/** Parse ISO date string (YYYY-MM-DD) safely as local midnight */
 export function parseISODate(dateStr: string): Date {
-  return new Date(dateStr + 'T00:00:00');
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (!Number.isNaN(y) && !Number.isNaN(m) && !Number.isNaN(d)) {
+    return new Date(y, m - 1, d);
+  }
+  return new Date(dateStr);
 }
 
 /** Add days to a date */
@@ -96,14 +103,15 @@ export function formatTime(date: Date): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-/** Get relative time string */
+/** Get relative time string using local dates */
 export function getRelativeTime(dateStr: string): string {
-  const date = new Date(dateStr);
+  const date = parseISODate(dateStr);
   const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDays = Math.floor(diffMs / 86400000);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const diffDays = Math.round((today.getTime() - target.getTime()) / 86400000);
 
-  if (diffDays === 0) return 'Today';
+  if (diffDays <= 0) return 'Today';
   if (diffDays === 1) return 'Yesterday';
   if (diffDays < 7) return `${diffDays} days ago`;
   if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
