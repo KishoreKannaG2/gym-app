@@ -1,0 +1,37 @@
+[
+  {
+    "file": ".github/workflows/build.yml",
+    "line": 57,
+    "summary": "The macOS Tauri Action step previously specified `args: --target dmg` which provided explicit platform control and clear error messages when the target was unavailable (e.g., \"Target dmg does not exist\"). Its removal means the Tauri Action must auto-detect the macOS platform; if auto-detection fails or produces incorrect output, macOS builds may not generate the expected DMG package, directly causing the user-observed failure where they have to manually trigger builds.",
+    "failure_scenario": "A macOS build runs on github Actions macOS-latest runner; the Tauri Action auto-detects the platform but does not produce a DMG output (only the app bundle), leaving the user without a distributable disk image and forcing manual workflow re-triggering.",
+    "severity": "important"
+  },
+  {
+    "file": ".github/workflows/build.yml",
+    "line": 62,
+    "summary": "The Windows build previously operated two distinct Tauri Action steps — one with `args: --target msi` and another with `args: --target exe` — allowing separate generation of MSI and EXE installers in a single workflow run. The consolidated single \"Build Tauri App\" step may only produce one package format, meaning users requiring both installer types must run separate workflows or manual steps.",
+    "failure_scenario": "A user configured to receive both Windows MSI and EXE installers pushes a version tag; the workflow runs the consolidated Tauri Action step which only produces an MSI package, leaving the user without the expected EXE installer and requiring a separate manual run.",
+    "severity": "important"
+  },
+  {
+    "file": ".github/workflows/build.yml",
+    "line": 138,
+    "summary": "The Linux build previously operated two distinct Tauri Action steps — one with `args: --target appimage` and another with `args: --target deb` — allowing separate generation of AppImage and DEB packages in a single workflow run. The consolidated single \"Build Tauri App\" step may only produce one package format, meaning users requiring both package types cannot obtain them from a single workflow run.",
+    "failure_scenario": "A user configured to receive Linux DEB packages pushes a version tag; the workflow runs the consolidated Tauri Action step which only produces an AppImage, leaving the user without the expected DEB package and requiring a separate manual run.",
+    "severity": "important"
+  },
+  {
+    "file": ".github/workflows/build.yml",
+    "line": 57,
+    "summary": "The removal of all explicit `--target` arguments (`--target dmg`, `--target msi`, `--target exe`, `--target appimage`, `--target deb`) from Tauri Action steps means build failures or unexpected outputs may produce less diagnostic information. Previously, explicit targets generated clear error messages like \"Target dmg does not exist\"; now the Tauri Action's auto-detection may produce opaque or unexpected results, making it harder to diagnose why a particular package format wasn't generated.",
+    "failure_scenario": "A CI build produces no DMG on macOS or no EXE on Windows; the team investigates extensively only to discover the Tauri Action's auto-detection did not produce the expected package type, and the lack of explicit targets masked the root cause.",
+    "severity": "nit"
+  },
+  {
+    "file": ".github/workflows/build.yml",
+    "line": 57,
+    "summary": "The refactoring removed `args: --target dmg` and other explicit targets while keeping `prerelease: false` across all steps, but the intermediate diff shows `prerelease: false` was temporarily removed and re-added alongside the target removals. This inconsistent handling during the refactoring — where target arguments were stripped and then platform-specific `prerelease` flags were realigned — may confuse future maintainers and indicates the change was not purely mechanical.",
+    "failure_scenario": "A future maintainer reviews the workflow and sees `prerelease: false` present on some steps but absent on others, or spends time reconciling why the refactoring stripped some flags but kept others, introducing unnecessary cognitive overhead.",
+    "severity": "nit"
+  }
+]

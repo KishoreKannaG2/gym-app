@@ -70,6 +70,14 @@ export interface Workout {
   completed: boolean;
 }
 
+/** Reusable workout template */
+export interface WorkoutTemplate {
+  id: string;
+  name: string;
+  exercises: WorkoutExercise[];
+  createdAt: string;
+}
+
 /** Exercise definition/template */
 export interface Exercise {
   id: string;

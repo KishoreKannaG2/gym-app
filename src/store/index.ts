@@ -7,7 +7,8 @@ import type {
   ExerciseSet,
   GymDay,
   UserSettings,
-  ExerciseProgress
+  ExerciseProgress,
+  WorkoutTemplate
 } from '../types';
 import { DEFAULT_EXERCISES } from '../types';
 import { generateId, getTodayISO, calculate1RM, formatDate } from '../utils/helpers';
@@ -41,6 +42,7 @@ interface GymStore {
   addSetToExercise: (workoutId: string, exerciseId: string, set: Omit<ExerciseSet, 'id'>) => void;
   updateSet: (workoutId: string, exerciseId: string, setId: string, updates: Partial<ExerciseSet>) => void;
   deleteSet: (workoutId: string, exerciseId: string, setId: string) => void;
+  replicateExerciseSets: (workoutId: string, exerciseId: string) => void;
   reorderExercises: (workoutId: string, exerciseIds: string[]) => void;
 
   // Actions - Exercises
@@ -50,6 +52,12 @@ interface GymStore {
   getExercise: (id: string) => Exercise | undefined;
   getExercisesByCategory: (category: string) => Exercise[];
   searchExercises: (query: string) => Exercise[];
+
+  // Actions - Templates
+  templates: WorkoutTemplate[];
+  saveWorkoutTemplate: (workoutId: string, name: string) => WorkoutTemplate | undefined;
+  deleteWorkoutTemplate: (templateId: string) => void;
+  createWorkoutFromTemplate: (templateId: string) => Workout | undefined;
 
   // Actions - Calendar
   markGymDay: (date: string, workoutId?: string) => void;
@@ -92,6 +100,7 @@ export const useGymStore = create<GymStore>()(
       exercises: DEFAULT_EXERCISES,
       gymDays: [],
       settings: defaultSettings,
+      templates: [],
 
       // Workout actions
       addWorkout: (workoutData) => {
@@ -105,10 +114,93 @@ export const useGymStore = create<GymStore>()(
         return workout;
       },
 
+      replicateExerciseSets: (workoutId, exerciseId) => {
+        set((state) => ({
+          workouts: state.workouts.map((workout) =>
+            workout.id !== workoutId
+              ? workout
+              : {
+                  ...workout,
+                  exercises: workout.exercises.map((exercise) =>
+                    exercise.id !== exerciseId
+                      ? exercise
+                      : {
+                          ...exercise,
+                          sets: [
+                            ...exercise.sets,
+                            ...exercise.sets.map((set, index) => ({
+                              ...set,
+                              id: generateId(),
+                              setNumber: exercise.sets.length + index + 1,
+                              completed: false,
+                            })),
+                          ],
+                        }
+                  ),
+                }
+          ),
+        }));
+      },
+
       updateWorkout: (id, updates) => {
         set((state) => ({
           workouts: state.workouts.map((w) => (w.id === id ? { ...w, ...updates } : w)),
         }));
+      },
+
+      saveWorkoutTemplate: (workoutId, name) => {
+        const workout = get().workouts.find((item) => item.id === workoutId);
+        if (!workout) return undefined;
+
+        const template: WorkoutTemplate = {
+          id: generateId(),
+          name: name.trim() || workout.name,
+          createdAt: new Date().toISOString(),
+          exercises: workout.exercises.map((exercise) => ({
+            ...exercise,
+            id: generateId(),
+            sets: exercise.sets.map((set) => ({
+              ...set,
+              id: generateId(),
+              completed: false,
+            })),
+          })),
+        };
+        set((state) => ({ templates: [...state.templates, template] }));
+        return template;
+      },
+
+      deleteWorkoutTemplate: (templateId) => {
+        set((state) => ({
+          templates: state.templates.filter((template) => template.id !== templateId),
+        }));
+      },
+
+      createWorkoutFromTemplate: (templateId) => {
+        const template = get().templates.find((item) => item.id === templateId);
+        if (!template) return undefined;
+
+        const workout: Workout = {
+          id: generateId(),
+          date: getTodayISO(),
+          name: template.name,
+          startTime: new Date().toISOString(),
+          completed: false,
+          exercises: template.exercises.map((exercise) => ({
+            ...exercise,
+            id: generateId(),
+            sets: exercise.sets.map((set) => ({
+              ...set,
+              id: generateId(),
+              completed: false,
+            })),
+          })),
+        };
+        set((state) => ({
+          workouts: [workout, ...state.workouts],
+          currentWorkout: workout,
+        }));
+        return workout;
       },
 
       deleteWorkout: (id) => {
@@ -354,7 +446,7 @@ export const useGymStore = create<GymStore>()(
           if (exists) {
             return {
               gymDays: state.gymDays.map((d) =>
-                d.date === date ? { ...d, hasWorkout: false, planned: true, workoutId: undefined } : d
+                d.date === date ? { ...d, planned: true, hasWorkout: false, workoutId: undefined } : d
               ),
             };
           }
@@ -366,7 +458,9 @@ export const useGymStore = create<GymStore>()(
 
       unmarkGymDay: (date) => {
         set((state) => ({
-          gymDays: state.gymDays.filter((d) => d.date !== date),
+          gymDays: state.gymDays.map((d) =>
+            d.date === date ? { ...d, hasWorkout: false, planned: false } : d
+          ),
         }));
       },
 
@@ -488,6 +582,7 @@ export const useGymStore = create<GymStore>()(
           exercises: state.exercises.filter((e) => e.isCustom),
           gymDays: state.gymDays,
           settings: state.settings,
+          templates: state.templates,
         }, null, 2);
       },
 
@@ -518,6 +613,17 @@ export const useGymStore = create<GymStore>()(
     {
       name: 'gym-tracker-storage',
       storage: createJSONStorage(() => localStorage),
+      merge: (persistedState, currentState) => {
+        const persisted = persistedState as Partial<GymStore>;
+        const savedExercises = Array.isArray(persisted.exercises) ? persisted.exercises : [];
+        const customExercises = savedExercises.filter((exercise) => exercise.isCustom);
+
+        return {
+          ...currentState,
+          ...persisted,
+          exercises: [...DEFAULT_EXERCISES, ...customExercises],
+        };
+      },
       partialize: (state) => ({
         workouts: state.workouts,
         exercises: state.exercises.filter((e) => e.isCustom),

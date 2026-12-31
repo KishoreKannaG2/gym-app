@@ -5,7 +5,11 @@ import { useGymStore } from '../store';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
 
-export const Calendar: React.FC = () => {
+interface CalendarProps {
+  view?: 'both' | 'month' | 'year';
+}
+
+export const Calendar: React.FC<CalendarProps> = ({ view = 'both' }) => {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const { gymDays, getStreak, getTotalGymDays, markGymDay, planGymDay, unmarkGymDay } = useGymStore();
 
@@ -68,7 +72,9 @@ export const Calendar: React.FC = () => {
     const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     const status = getDayStatus(dateStr);
 
-    if (status === 'workout' || status === 'planned') {
+    if (status === 'workout') {
+      unmarkGymDay(dateStr);
+    } else if (status === 'planned') {
       unmarkGymDay(dateStr);
     } else if (dateStr > today) {
       planGymDay(dateStr);
@@ -150,6 +156,8 @@ export const Calendar: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {(view === 'both' || view === 'month') && (
+        <>
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card padding="md">
@@ -247,8 +255,11 @@ export const Calendar: React.FC = () => {
           </div>
         </div>
       </Card>
+        </>
+      )}
 
       {/* Year Activity */}
+      {(view === 'both' || view === 'year') && (
       <Card padding="lg">
         <div className="flex items-center justify-between mb-5">
           <div>
@@ -344,6 +355,7 @@ export const Calendar: React.FC = () => {
           </div>
         </div>
       </Card>
+      )}
     </div>
   );
 };

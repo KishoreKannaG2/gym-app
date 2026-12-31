@@ -15,17 +15,20 @@ import { cn, getTodayISO, formatDuration, getRelativeTime } from '../utils/helpe
 import { useGymStore } from '../store';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Button, Input } from '../components/ui';
-import { Calendar as CalendarComponent } from '../components/Calendar';
 import { WorkoutBuilder } from '../components/WorkoutBuilder';
+import { Calendar as CalendarComponent } from '../components/Calendar';
 import { Modal } from '../components/ui/Modal';
 
 export const Dashboard: React.FC = () => {
   const {
     workouts,
+    templates,
     startWorkout,
+    createWorkoutFromTemplate,
     getWorkoutsByDate,
     getStreak,
-    getTotalGymDays
+    getTotalGymDays,
+    completeWorkout
   } = useGymStore();
 
   const [showNewWorkout, setShowNewWorkout] = useState(false);
@@ -59,6 +62,20 @@ export const Dashboard: React.FC = () => {
       setNewWorkoutName('');
       setActiveWorkoutId(workout.id);
     }
+  };
+
+  const handleStartNamedWorkout = (name: string) => {
+    const workout = startWorkout(name);
+    setShowNewWorkout(false);
+    setNewWorkoutName('');
+    setActiveWorkoutId(workout.id);
+  };
+
+  const handleStartTemplate = (templateId: string) => {
+    const workout = createWorkoutFromTemplate(templateId);
+    if (!workout) return;
+    setShowNewWorkout(false);
+    setActiveWorkoutId(workout.id);
   };
 
   const workoutTemplates = [
@@ -222,8 +239,7 @@ export const Dashboard: React.FC = () => {
                       variant="outline"
                       className="h-20 flex flex-col gap-2"
                       onClick={() => {
-                        setNewWorkoutName(template.name);
-                        handleStartWorkout();
+                        handleStartNamedWorkout(template.name);
                       }}
                     >
                       <div className={cn('p-2 rounded-lg', template.color)}>
@@ -291,8 +307,8 @@ export const Dashboard: React.FC = () => {
         </Card>
       </div>
 
-      {/* Calendar Preview */}
-      <CalendarComponent />
+      {/* Year Activity */}
+      <CalendarComponent view="year" />
 
       {/* Active Workout Builder Modal */}
       <Modal
@@ -300,13 +316,18 @@ export const Dashboard: React.FC = () => {
         onClose={() => setActiveWorkoutId(null)}
         title="Workout in Progress"
         size="full"
-        showCloseButton={false}
+        showCloseButton={true}
         closeOnOverlayClick={false}
-        closeOnEscape={false}
+        closeOnEscape={true}
       >
         {activeWorkoutId && (
           <WorkoutBuilder
             workoutId={activeWorkoutId}
+            onExit={() => setActiveWorkoutId(null)}
+            onFinish={() => {
+              completeWorkout(activeWorkoutId);
+              setActiveWorkoutId(null);
+            }}
           />
         )}
       </Modal>
@@ -317,6 +338,8 @@ export const Dashboard: React.FC = () => {
         onClose={() => { setShowNewWorkout(false); setNewWorkoutName(''); }}
         title="Start New Workout"
         description="Give your workout a name to get started"
+        closeOnEscape={true}
+        closeOnOverlayClick={true}
       >
         <div className="space-y-4">
           <Input
@@ -326,24 +349,77 @@ export const Dashboard: React.FC = () => {
             onChange={(e) => setNewWorkoutName(e.target.value)}
             autoFocus
           />
-          <div className="grid grid-cols-2 gap-3">
-            {workoutTemplates.map((template) => (
-              <Button
-                key={template.name}
-                variant="outline"
-                className="h-20 flex flex-col gap-2"
-                onClick={() => {
-                  setNewWorkoutName(template.name);
-                  handleStartWorkout();
-                }}
-              >
-                <div className={cn('p-2 rounded-lg', template.color)}>
-                  <template.icon className="w-5 h-5 text-white" />
-                </div>
-                <span className="text-sm font-medium">{template.name}</span>
-              </Button>
-            ))}
+
+          {/* Recent Workouts */}
+          {recentWorkouts.length > 0 && (
+            <div className="space-y-3">
+              <h4 className="text-sm font-medium text-gray-500 dark:text-gray-400">Recent Workouts</h4>
+              <div className="space-y-2 max-h-48 overflow-y-auto">
+                {recentWorkouts.map((workout) => (
+                  <Button
+                    key={workout.id}
+                    variant="outline"
+                    className="w-full justify-start gap-3 h-16"
+                    onClick={() => {
+                      setNewWorkoutName(workout.name);
+                    }}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
+                        <Dumbbell className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                      </div>
+                      <div className="flex-1 text-left min-w-0">
+                        <p className="font-medium text-gray-900 dark:text-gray-100 truncate">{workout.name}</p>
+                        <p className="text-sm text-gray-500 dark:text-gray-400">
+                          {workout.exercises.length} exercises • {workout.exercises.reduce((sum, ex) => sum + ex.sets.length, 0)} sets
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs text-gray-400">{new Date(workout.date).toLocaleDateString()}</span>
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-3">
+            <h4 className="text-sm font-medium text-gray-500 dark:text-gray-400">Quick Start Templates</h4>
+            <div className="grid grid-cols-2 gap-3">
+              {workoutTemplates.map((template) => (
+                <Button
+                  key={template.name}
+                  variant="outline"
+                  className="h-20 flex flex-col gap-2"
+                  onClick={() => handleStartNamedWorkout(template.name)}
+                >
+                  <div className={cn('p-2 rounded-lg', template.color)}>
+                    <template.icon className="w-5 h-5 text-white" />
+                  </div>
+                  <span className="text-sm font-medium">{template.name}</span>
+                </Button>
+              ))}
+            </div>
           </div>
+
+          {templates.length > 0 && (
+            <div className="space-y-3 pt-2">
+              <h4 className="text-sm font-medium text-gray-500 dark:text-gray-400">Saved Templates</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {templates.map((template) => (
+                  <Button
+                    key={template.id}
+                    variant="outline"
+                    className="h-20 flex flex-col gap-2"
+                    onClick={() => handleStartTemplate(template.id)}
+                  >
+                    <Dumbbell className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                    <span className="text-sm font-medium">{template.name}</span>
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="flex justify-end gap-3 pt-4">
             <Button variant="secondary" onClick={() => { setShowNewWorkout(false); setNewWorkoutName(''); }}>
               Cancel

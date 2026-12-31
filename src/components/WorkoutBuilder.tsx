@@ -9,7 +9,11 @@ import {
   Dumbbell,
   Zap,
   Clock,
-  AlertCircle
+  AlertCircle,
+  Copy,
+  BookmarkPlus,
+  X,
+  CheckCircle2
 } from 'lucide-react';
 import { cn, calculate1RM, calculateVolume } from '../utils/helpers';
 import { useGymStore } from '../store';
@@ -20,9 +24,11 @@ import type { WorkoutExercise, ExerciseSet } from '../types';
 
 interface WorkoutBuilderProps {
   workoutId: string;
+  onExit: () => void;
+  onFinish: () => void;
 }
 
-export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => {
+export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId, onExit, onFinish }) => {
   const {
     workouts,
     exercises,
@@ -32,6 +38,8 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
     addSetToExercise,
     updateSet,
     deleteSet,
+    replicateExerciseSets,
+    saveWorkoutTemplate,
     settings,
   } = useGymStore();
 
@@ -41,6 +49,8 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [showAddExercise, setShowAddExercise] = useState(false);
+  const [showSaveTemplate, setShowSaveTemplate] = useState(false);
+  const [templateName, setTemplateName] = useState(workout.name);
   const [expandedExercises, setExpandedExercises] = useState<Set<string>>(new Set(workout.exercises.map((e) => e.id)));
 
   const categories = ['all', 'chest', 'back', 'shoulders', 'arms', 'legs', 'core', 'cardio', 'other'];
@@ -77,15 +87,16 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
 
   const handleAddSet = (exercise: WorkoutExercise) => {
     const nextSetNumber = exercise.sets.length + 1;
+    const previousSet = exercise.sets[exercise.sets.length - 1];
     addSetToExercise(workoutId, exercise.id, {
       setNumber: nextSetNumber,
-      weight: 0,
-      reps: 0,
+      weight: previousSet?.weight ?? 0,
+      reps: previousSet?.reps ?? 0,
       completed: false,
     });
   };
 
-  const handleSetChange = (exercise: WorkoutExercise, set: ExerciseSet, field: 'weight' | 'reps' | 'rpe', value: number | undefined) => {
+  const handleSetChange = (exercise: WorkoutExercise, set: ExerciseSet, field: 'weight' | 'reps', value: number | undefined) => {
     updateSet(workoutId, exercise.id, set.id, { [field]: value });
   };
 
@@ -95,6 +106,17 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
 
   const handleDeleteSet = (exercise: WorkoutExercise, set: ExerciseSet) => {
     deleteSet(workoutId, exercise.id, set.id);
+  };
+
+  const handleReplicateSets = (exercise: WorkoutExercise) => {
+    replicateExerciseSets(workoutId, exercise.id);
+  };
+
+  const handleSaveTemplate = () => {
+    const name = templateName.trim();
+    if (!name) return;
+    saveWorkoutTemplate(workoutId, name);
+    setShowSaveTemplate(false);
   };
 
   const handleRemoveExercise = (exerciseId: string) => {
@@ -142,10 +164,29 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
           </span>
         </div>
         <div className="flex items-center gap-4 text-sm text-gray-500 dark:text-gray-400">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onExit}
+            icon={<X className="w-4 h-4" />}
+          >
+            Exit workout
+          </Button>
           <span className="flex items-center gap-1">
             <Dumbbell className="w-4 h-4" />
             {workout.exercises.length} exercises
           </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setTemplateName(workout.name);
+              setShowSaveTemplate(true);
+            }}
+            icon={<BookmarkPlus className="w-4 h-4" />}
+          >
+            Save as Template
+          </Button>
           <span className="flex items-center gap-1">
             <Zap className="w-4 h-4" />
             {totalSets} sets
@@ -194,6 +235,18 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
                         aria-label={isExpanded ? 'Collapse' : 'Expand'}
                       >
                         {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleReplicateSets(exercise)}
+                        disabled={exercise.sets.length === 0}
+                        className="gap-1"
+                        aria-label="Replicate sets"
+                        title="Replicate all sets"
+                        icon={<Copy className="w-4 h-4" />}
+                      >
+                        Replicate sets
                       </Button>
                       <Button
                         variant="ghost"
@@ -266,9 +319,8 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
                       <div className="col-span-1">Set</div>
                       <div className="col-span-3 sm:col-span-2">Weight ({settings.unitSystem === 'metric' ? 'kg' : 'lbs'})</div>
                       <div className="col-span-2 sm:col-span-2">Reps</div>
-                      <div className="col-span-2 sm:col-span-2">RPE</div>
-                      <div className="col-span-2 sm:col-span-3">Volume</div>
-                      <div className="col-span-2">Status</div>
+                      <div className="col-span-3 sm:col-span-3">Volume</div>
+                      <div className="col-span-2 sm:col-span-3">Status</div>
                       <div className="col-span-1"></div>
                     </div>
 
@@ -289,7 +341,7 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
                               step="0.5"
                               min="0"
                               max="500"
-                              value={set.weight}
+                              value={set.weight || ''}
                               onChange={(e) => handleSetChange(exercise, set, 'weight', parseFloat(e.target.value) || 0)}
                               className={cn(
                                 'w-full px-3 py-2 text-sm rounded-lg border bg-white dark:bg-gray-800',
@@ -304,7 +356,7 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
                               type="number"
                               min="0"
                               max="100"
-                              value={set.reps}
+                              value={set.reps || ''}
                               onChange={(e) => handleSetChange(exercise, set, 'reps', parseInt(e.target.value) || 0)}
                               className={cn(
                                 'w-full px-3 py-2 text-sm rounded-lg border bg-white dark:bg-gray-800',
@@ -314,29 +366,10 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
                               placeholder="Reps"
                             />
                           </div>
-                          <div className="col-span-2 sm:col-span-2">
-                            <input
-                              type="number"
-                              min="1"
-                              max="10"
-                              step="0.5"
-                              value={set.rpe || ''}
-                              onChange={(e) => {
-                                const val = parseFloat(e.target.value);
-                                handleSetChange(exercise, set, 'rpe', isNaN(val) ? undefined : val);
-                              }}
-                              className={cn(
-                                'w-full px-3 py-2 text-sm rounded-lg border bg-white dark:bg-gray-800',
-                                'focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent',
-                                'border-gray-300 dark:border-gray-600'
-                              )}
-                              placeholder="RPE"
-                            />
-                          </div>
-                          <div className="col-span-2 sm:col-span-3 text-sm font-mono text-gray-600 dark:text-gray-400">
+                          <div className="col-span-3 sm:col-span-3 text-sm font-mono text-gray-600 dark:text-gray-400">
                             {set.weight > 0 && set.reps > 0 ? `${calculateVolume(set.weight, set.reps)}` : '-'}
                           </div>
-                          <div className="col-span-2">
+                          <div className="col-span-2 sm:col-span-3">
                             <Button
                               variant={set.completed ? 'primary' : 'outline'}
                               size="sm"
@@ -377,6 +410,20 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
             );
           })
         )}
+      </div>
+
+      {/* Sticky workout footer */}
+      <div className="sticky bottom-0 z-20 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
+        <div className="flex items-center justify-end gap-3">
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={onFinish}
+            icon={<CheckCircle2 className="w-5 h-5" />}
+          >
+            Finish workout
+          </Button>
+        </div>
       </div>
 
       {/* Add Exercise Modal */}
@@ -438,6 +485,28 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
             ))}
             </div>
           )}
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={showSaveTemplate}
+        onClose={() => setShowSaveTemplate(false)}
+        title="Save Workout Template"
+        description="Save this workout's exercises and set values for reuse"
+      >
+        <div className="space-y-4">
+          <Input
+            label="Template Name"
+            value={templateName}
+            onChange={(e) => setTemplateName(e.target.value)}
+            autoFocus
+          />
+          <div className="flex justify-end gap-3">
+            <Button variant="secondary" onClick={() => setShowSaveTemplate(false)}>Cancel</Button>
+            <Button onClick={handleSaveTemplate} disabled={!templateName.trim()}>
+              Save Template
+            </Button>
+          </div>
         </div>
       </Modal>
     </div>
