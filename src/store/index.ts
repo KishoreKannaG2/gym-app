@@ -53,6 +53,7 @@ interface GymStore {
 
   // Actions - Calendar
   markGymDay: (date: string, workoutId?: string) => void;
+  planGymDay: (date: string) => void;
   unmarkGymDay: (date: string) => void;
   getGymDaysInMonth: (year: number, month: number) => GymDay[];
   getGymDaysInYear: (year: number) => GymDay[];
@@ -152,9 +153,16 @@ export const useGymStore = create<GymStore>()(
               w.id === id ? { ...w, completed: true, endTime, duration } : w
             ),
             currentWorkout: state.currentWorkout?.id === id ? null : state.currentWorkout,
-            gymDays: state.gymDays.map((d) =>
-              d.date === workout.date ? { ...d, hasWorkout: true, workoutId: id } : d
-            ),
+            gymDays: state.gymDays.some((d) => d.date === workout.date)
+              ? state.gymDays.map((d) =>
+                  d.date === workout.date
+                    ? { ...d, hasWorkout: true, planned: false, workoutId: id }
+                    : d
+                )
+              : [
+                  ...state.gymDays,
+                  { date: workout.date, hasWorkout: true, planned: false, workoutId: id },
+                ],
           }));
         }
       },
@@ -330,12 +338,28 @@ export const useGymStore = create<GymStore>()(
           if (exists) {
             return {
               gymDays: state.gymDays.map((d) =>
-                d.date === date ? { ...d, hasWorkout: true, workoutId } : d
+                d.date === date ? { ...d, hasWorkout: true, planned: false, workoutId } : d
               ),
             };
           }
           return {
-            gymDays: [...state.gymDays, { date, hasWorkout: true, workoutId }],
+            gymDays: [...state.gymDays, { date, hasWorkout: true, planned: false, workoutId }],
+          };
+        });
+      },
+
+      planGymDay: (date) => {
+        set((state) => {
+          const exists = state.gymDays.find((d) => d.date === date);
+          if (exists) {
+            return {
+              gymDays: state.gymDays.map((d) =>
+                d.date === date ? { ...d, hasWorkout: false, planned: true, workoutId: undefined } : d
+              ),
+            };
+          }
+          return {
+            gymDays: [...state.gymDays, { date, hasWorkout: false, planned: true }],
           };
         });
       },

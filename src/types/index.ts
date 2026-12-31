@@ -104,6 +104,7 @@ export interface GymDay {
   date: string; // YYYY-MM-DD
   workoutId?: string;
   hasWorkout: boolean;
+  planned?: boolean;
 }
 
 /** User settings */

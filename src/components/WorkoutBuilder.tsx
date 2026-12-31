@@ -27,8 +27,6 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
     workouts,
     exercises,
     getExercise,
-    getExercisesByCategory,
-    searchExercises,
     addExerciseToWorkout,
     removeExerciseFromWorkout,
     addSetToExercise,
@@ -47,18 +45,26 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
 
   const categories = ['all', 'chest', 'back', 'shoulders', 'arms', 'legs', 'core', 'cardio', 'other'];
 
+  const availableExercises = useMemo(() => {
+    let result = selectedCategory === 'all'
+      ? exercises
+      : exercises.filter((exercise) => exercise.category === selectedCategory);
+    const query = searchQuery.trim().toLowerCase();
+    if (query) {
+      result = result.filter((exercise) =>
+        exercise.name.toLowerCase().includes(query) ||
+        exercise.category.toLowerCase().includes(query)
+      );
+    }
+    return result;
+  }, [exercises, selectedCategory, searchQuery]);
+
   const filteredExercises = useMemo(() => {
-    let result = exercises;
-    if (selectedCategory !== 'all') {
-      result = getExercisesByCategory(selectedCategory);
-    }
-    if (searchQuery) {
-      result = searchExercises(searchQuery);
-    }
+    let result = availableExercises;
     // Exclude already added exercises
     const addedIds = new Set(workout.exercises.map((e) => e.exerciseId));
     return result.filter((e) => !addedIds.has(e.id));
-  }, [exercises, selectedCategory, searchQuery, workout.exercises, getExercisesByCategory, searchExercises]);
+  }, [availableExercises, workout.exercises]);
 
   const toggleExercise = (exerciseId: string) => {
     setExpandedExercises((prev) => {
@@ -153,22 +159,7 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
 
       {/* Add Exercise Modal Trigger */}
       <div className="p-4 border-b border-gray-200 dark:border-gray-700">
-        <div className="flex items-center gap-4">
-          <div className="flex-1 relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-            <Input
-              placeholder="Search exercises..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-          <Select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            options={categories.map((c) => ({ value: c, label: c === 'all' ? 'All Categories' : c.charAt(0).toUpperCase() + c.slice(1) }))}
-            className="w-40"
-          />
+        <div className="flex items-center justify-end">
           <Button onClick={() => setShowAddExercise(true)} icon={<Plus className="w-4 h-4" />}>
             Add Exercise
           </Button>
@@ -395,15 +386,38 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
         title="Add Exercise"
         size="lg"
       >
-        <div className="space-y-4 max-h-96 overflow-y-auto">
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_180px] gap-3">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+              <Input
+                placeholder="Search exercises..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+            <Select
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              options={categories.map((c) => ({ value: c, label: c === 'all' ? 'All Categories' : c.charAt(0).toUpperCase() + c.slice(1) }))}
+            />
+          </div>
           {filteredExercises.length === 0 ? (
             <div className="text-center py-8 text-gray-500 dark:text-gray-400">
               <Search className="w-12 h-12 mx-auto mb-4 opacity-50" />
-              <p>No exercises found</p>
-              <p className="text-sm">Try a different search or category</p>
+              <p className="font-medium">
+                {availableExercises.length > 0 ? 'All matching exercises added' : 'No exercises found'}
+              </p>
+              <p className="text-sm">
+                {availableExercises.length > 0
+                  ? 'Remove an exercise from this workout to add it again.'
+                  : 'Try a different search or category.'}
+              </p>
             </div>
           ) : (
-            filteredExercises.map((exercise) => (
+            <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
+            {filteredExercises.map((exercise) => (
               <Button
                 key={exercise.id}
                 variant="outline"
@@ -421,7 +435,8 @@ export const WorkoutBuilder: React.FC<WorkoutBuilderProps> = ({ workoutId }) => 
                 </div>
                 <Plus className="w-5 h-5 text-gray-400" />
               </Button>
-            ))
+            ))}
+            </div>
           )}
         </div>
       </Modal>

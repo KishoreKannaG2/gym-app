@@ -7,7 +7,7 @@ import { Button } from './ui/Button';
 
 export const Calendar: React.FC = () => {
   const [currentMonth, setCurrentMonth] = useState(new Date());
-  const { gymDays, getStreak, getTotalGymDays, getGymDaysInYear, markGymDay, unmarkGymDay } = useGymStore();
+  const { gymDays, getStreak, getTotalGymDays, markGymDay, planGymDay, unmarkGymDay } = useGymStore();
 
   const today = getTodayISO();
   const year = currentMonth.getFullYear();
@@ -22,20 +22,58 @@ export const Calendar: React.FC = () => {
 
   const streak = getStreak();
   const totalThisYear = getTotalGymDays(year);
-  const yearDays = getGymDaysInYear(year);
+  const heatmapStart = useMemo(() => {
+    const januaryFirst = new Date(year, 0, 1);
+    const mondayOffset = (januaryFirst.getDay() + 6) % 7;
+    return new Date(year, 0, 1 - mondayOffset);
+  }, [year]);
+
+  const heatmapGrid = useMemo(() => {
+    return Array.from({ length: 371 }, (_, index) => {
+      const date = new Date(heatmapStart);
+      date.setDate(heatmapStart.getDate() + index);
+      if (date.getFullYear() !== year) return null;
+
+      const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      const day = gymDays.find((item) => item.date === dateStr);
+      return {
+        dateStr,
+        isToday: dateStr === today,
+        isWorkout: day?.hasWorkout === true,
+        isPlanned: day?.planned === true,
+      };
+    });
+  }, [year, gymDays, heatmapStart, today]);
+
+  const monthLabels = useMemo(() => {
+    return Array.from({ length: 12 }, (_, month) => {
+      const first = new Date(year, month, 1);
+      const diff = Math.round((first.getTime() - heatmapStart.getTime()) / 86400000);
+      return {
+        label: first.toLocaleString('default', { month: 'short' }),
+        column: Math.floor(diff / 7) + 1,
+      };
+    });
+  }, [year, heatmapStart]);
 
   const getDayStatus = (dateStr: string) => {
     const day = gymDays.find((d) => d.date === dateStr);
     if (!day) return 'empty';
-    return day.hasWorkout ? 'workout' : 'marked';
+    if (day.hasWorkout) return 'workout';
+    if (day.planned) return 'planned';
+    return 'empty';
   };
 
   const handleDayClick = (day: number) => {
     const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     const status = getDayStatus(dateStr);
 
-    if (status === 'workout' || status === 'marked') {
+    if (status === 'workout' || status === 'planned') {
       unmarkGymDay(dateStr);
+    } else if (dateStr > today) {
+      planGymDay(dateStr);
+    } else if (dateStr === today) {
+      planGymDay(dateStr);
     } else {
       markGymDay(dateStr);
     }
@@ -57,33 +95,25 @@ export const Calendar: React.FC = () => {
         variantClasses = 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400';
         indicator = <CheckCircle2 className="w-4 h-4 text-green-600 dark:text-green-400" />;
         break;
-      case 'marked':
-        variantClasses = 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400';
+      case 'planned':
+        variantClasses = 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300';
         break;
       default:
         if (isToday) {
           variantClasses = 'bg-blue-500 text-white shadow-lg';
         } else if (isFuture) {
-          variantClasses = 'text-gray-400 dark:text-gray-600 cursor-not-allowed';
+          variantClasses = 'text-gray-600 dark:text-gray-400 hover:bg-amber-50 dark:hover:bg-amber-900/20 cursor-pointer';
         } else {
           variantClasses = 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer';
         }
     }
 
-    if (isFuture) {
-      return (
-        <div className={cn(baseClasses, variantClasses)} aria-disabled="true">
-          <span>{day}</span>
-        </div>
-      );
-    }
-
     return (
       <button
         onClick={() => handleDayClick(day)}
-        className={cn(baseClasses, variantClasses, isToday && 'ring-2 ring-blue-500')}
+        className={cn(baseClasses, variantClasses, isToday && 'ring-2 ring-blue-500 ring-offset-2 ring-offset-white dark:ring-offset-gray-900')}
         aria-label={dateStr}
-        aria-pressed={status === 'workout'}
+        aria-pressed={status === 'workout' || status === 'planned'}
       >
         <span>{day}</span>
         {indicator && <span className="mt-1">{indicator}</span>}
@@ -208,8 +238,8 @@ export const Calendar: React.FC = () => {
             <span className="text-sm text-gray-600 dark:text-gray-400">Workout completed</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 bg-blue-100 dark:bg-blue-900/30 rounded border border-blue-300 dark:border-blue-700" />
-            <span className="text-sm text-gray-600 dark:text-gray-400">Planned</span>
+            <div className="w-4 h-4 bg-amber-100 dark:bg-amber-900/30 rounded border border-amber-300 dark:border-amber-700" />
+            <span className="text-sm text-gray-600 dark:text-gray-400">Gym planned</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-4 h-4 bg-blue-500 rounded" />
@@ -218,53 +248,99 @@ export const Calendar: React.FC = () => {
         </div>
       </Card>
 
-      {/* Year Heatmap */}
+      {/* Year Activity */}
       <Card padding="lg">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Year Overview</h3>
+        <div className="flex items-center justify-between mb-5">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Year activity</h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400">{year} gym consistency</p>
+          </div>
+          <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{year}</span>
+        </div>
         <div className="overflow-x-auto">
-          <div className="flex gap-1 min-w-max">
-            {Array.from({ length: 53 }, (_, i) => {
-              const weekStart = new Date(year, 0, 1 + i * 7);
-              const weekEnd = new Date(weekStart.getTime() + 6 * 86400000);
-              const weekStr = `${year}-W${String(i + 1).padStart(2, '0')}`;
-
-              const weekDays = yearDays.filter((d) => {
-                const dDate = new Date(d.date);
-                return dDate >= weekStart && dDate <= weekEnd && d.hasWorkout;
-              }).length;
-
-              const intensity = weekDays === 0 ? 0 : weekDays === 1 ? 1 : weekDays === 2 ? 2 : weekDays === 3 ? 3 : 4;
-
-              const colors = [
-                'bg-gray-100 dark:bg-gray-800',
-                'bg-green-200 dark:bg-green-900/30',
-                'bg-green-400 dark:bg-green-600',
-                'bg-green-600 dark:bg-green-500',
-                'bg-green-800 dark:bg-green-400',
-              ];
-
-              return (
+          <div className="min-w-[690px]">
+            <div
+              className="grid mb-2 ml-9"
+              style={{ gridTemplateColumns: 'repeat(53, 12px)', columnGap: '3px' }}
+            >
+              {monthLabels.map(({ label, column }) => (
                 <div
-                  key={weekStr}
-                  className={cn(
-                    'w-3 h-3 rounded-sm transition-colors',
-                    colors[intensity]
-                  )}
-                  title={`Week ${i + 1}: ${weekDays} gym day${weekDays !== 1 ? 's' : ''}`}
-                />
-              );
-            })}
+                  key={label}
+                  className="text-[10px] text-gray-500 dark:text-gray-400"
+                  style={{ gridColumn: `${column} / span 3` }}
+                >
+                  {label}
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-3">
+              <div
+                className="grid shrink-0 text-[10px] text-gray-500 dark:text-gray-400"
+                style={{ gridTemplateRows: 'repeat(7, 12px)', rowGap: '3px' }}
+              >
+                {['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map((label, index) => (
+                  <span key={index} className="leading-[12px]">{label}</span>
+                ))}
+              </div>
+              <div
+                className="grid"
+                style={{
+                  gridTemplateRows: 'repeat(7, 12px)',
+                  gridAutoFlow: 'column',
+                  gridAutoColumns: '12px',
+                  columnGap: '3px',
+                  rowGap: '3px',
+                }}
+              >
+                {heatmapGrid.map((item, index) => {
+                  if (!item) return <div key={index} />;
+                  const cellClass = item.isToday
+                    ? item.isWorkout
+                      ? 'bg-green-500 ring-2 ring-blue-500 ring-offset-1 ring-offset-white dark:ring-offset-gray-900'
+                      : item.isPlanned
+                        ? 'bg-amber-400 ring-2 ring-blue-500 ring-offset-1 ring-offset-white dark:ring-offset-gray-900'
+                        : 'bg-blue-500 ring-2 ring-blue-500 ring-offset-1 ring-offset-white dark:ring-offset-gray-900'
+                    : item.isWorkout
+                      ? 'bg-green-500 dark:bg-green-400'
+                      : item.isPlanned
+                        ? 'bg-amber-400 dark:bg-amber-500'
+                        : 'bg-gray-100 dark:bg-gray-800';
+                  const label = item.isWorkout
+                    ? 'Went to gym'
+                    : item.isPlanned
+                      ? 'Gym planned'
+                      : item.isToday
+                        ? 'Today'
+                        : 'No activity';
+                  return (
+                    <div
+                      key={item.dateStr}
+                      className={cn('w-3 h-3 rounded-[3px] transition-colors', cellClass)}
+                      title={`${item.dateStr}: ${label}`}
+                      aria-label={`${item.dateStr}: ${label}`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
-        <div className="flex items-center justify-between mt-3 text-xs text-gray-500 dark:text-gray-400">
-          <span>Less</span>
-          <div className="flex items-center gap-1">
-            <div className="w-3 h-3 rounded-sm bg-gray-100 dark:bg-gray-800" />
-            <div className="w-3 h-3 rounded-sm bg-green-200 dark:bg-green-900/30" />
-            <div className="w-3 h-3 rounded-sm bg-green-400 dark:bg-green-600" />
-            <div className="w-3 h-3 rounded-sm bg-green-600 dark:bg-green-500" />
-            <div className="w-3 h-3 rounded-sm bg-green-800 dark:bg-green-400" />
-            <span>More</span>
+        <div className="flex flex-wrap items-center gap-5 mt-5 text-xs text-gray-500 dark:text-gray-400">
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 rounded-[3px] bg-blue-500" />
+            <span>Today</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 rounded-[3px] bg-green-500" />
+            <span>Went to gym</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 rounded-[3px] bg-amber-400" />
+            <span>Gym planned</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 rounded-[3px] bg-gray-100 dark:bg-gray-800" />
+            <span>No activity</span>
           </div>
         </div>
       </Card>
