@@ -1,0 +1,10 @@
+/Users/sunderganesan/gym-app/src-tauri/target/release/build/shared_child/17f58a61e4d06cac/out/shared_child-17f58a61e4d06cac.d: /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/lib.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/sys/mod.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/sys/unix.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/unix.rs
+
+/Users/sunderganesan/gym-app/src-tauri/target/release/build/shared_child/17f58a61e4d06cac/out/libshared_child-17f58a61e4d06cac.rlib: /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/lib.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/sys/mod.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/sys/unix.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/unix.rs
+
+/Users/sunderganesan/gym-app/src-tauri/target/release/build/shared_child/17f58a61e4d06cac/out/libshared_child-17f58a61e4d06cac.rmeta: /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/lib.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/sys/mod.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/sys/unix.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/unix.rs
+
+/Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/lib.rs:
+/Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/sys/mod.rs:
+/Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/sys/unix.rs:
+/Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/shared_child-1.1.2/src/unix.rs:

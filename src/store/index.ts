@@ -1,0 +1,505 @@
+import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
+import type {
+  Workout,
+  Exercise,
+  WorkoutExercise,
+  ExerciseSet,
+  GymDay,
+  UserSettings,
+  ExerciseProgress
+} from '../types';
+import { DEFAULT_EXERCISES } from '../types';
+import { generateId, getTodayISO, calculate1RM, formatDate } from '../utils/helpers';
+
+interface GymStore {
+  // Workouts
+  workouts: Workout[];
+  currentWorkout: Workout | null;
+
+  // Exercises
+  exercises: Exercise[];
+
+  // Calendar
+  gymDays: GymDay[];
+
+  // Settings
+  settings: UserSettings;
+
+  // Actions - Workouts
+  addWorkout: (workout: Omit<Workout, 'id'>) => Workout;
+  updateWorkout: (id: string, updates: Partial<Workout>) => void;
+  deleteWorkout: (id: string) => void;
+  getWorkout: (id: string) => Workout | undefined;
+  getWorkoutsByDate: (date: string) => Workout[];
+  getWorkoutsByDateRange: (start: string, end: string) => Workout[];
+  startWorkout: (name: string) => Workout;
+  completeWorkout: (id: string) => void;
+  addExerciseToWorkout: (workoutId: string, exerciseId: string) => void;
+  removeExerciseFromWorkout: (workoutId: string, exerciseId: string) => void;
+  updateWorkoutExercise: (workoutId: string, exerciseId: string, updates: Partial<WorkoutExercise>) => void;
+  addSetToExercise: (workoutId: string, exerciseId: string, set: Omit<ExerciseSet, 'id'>) => void;
+  updateSet: (workoutId: string, exerciseId: string, setId: string, updates: Partial<ExerciseSet>) => void;
+  deleteSet: (workoutId: string, exerciseId: string, setId: string) => void;
+  reorderExercises: (workoutId: string, exerciseIds: string[]) => void;
+
+  // Actions - Exercises
+  addCustomExercise: (exercise: Omit<Exercise, 'id' | 'createdAt' | 'isCustom'>) => Exercise;
+  updateExercise: (id: string, updates: Partial<Exercise>) => void;
+  deleteCustomExercise: (id: string) => void;
+  getExercise: (id: string) => Exercise | undefined;
+  getExercisesByCategory: (category: string) => Exercise[];
+  searchExercises: (query: string) => Exercise[];
+
+  // Actions - Calendar
+  markGymDay: (date: string, workoutId?: string) => void;
+  unmarkGymDay: (date: string) => void;
+  getGymDaysInMonth: (year: number, month: number) => GymDay[];
+  getGymDaysInYear: (year: number) => GymDay[];
+  getStreak: () => number;
+  getTotalGymDays: (year?: number) => number;
+
+  // Actions - Progress
+  getExerciseProgress: (exerciseId: string) => ExerciseProgress;
+  getAllProgress: () => ExerciseProgress[];
+  getPersonalRecords: (exerciseId: string) => { maxWeight: number; maxReps: number; maxVolume: number; estimated1RM: number };
+
+  // Actions - Settings
+  updateSettings: (settings: Partial<UserSettings>) => void;
+  resetSettings: () => void;
+
+  // Utility
+  exportData: () => string;
+  importData: (json: string) => void;
+  clearAllData: () => void;
+}
+
+const defaultSettings: UserSettings = {
+  unitSystem: 'metric',
+  theme: 'system',
+  defaultRestTime: 90,
+  weeklyGoal: 4,
+  bodyWeightUnit: 'kg',
+};
+
+export const useGymStore = create<GymStore>()(
+  persist(
+    (set, get) => ({
+      // Initial state
+      workouts: [],
+      currentWorkout: null,
+      exercises: DEFAULT_EXERCISES,
+      gymDays: [],
+      settings: defaultSettings,
+
+      // Workout actions
+      addWorkout: (workoutData) => {
+        const workout: Workout = {
+          ...workoutData,
+          id: generateId(),
+          date: workoutData.date || getTodayISO(),
+          completed: false,
+        };
+        set((state) => ({ workouts: [workout, ...state.workouts] }));
+        return workout;
+      },
+
+      updateWorkout: (id, updates) => {
+        set((state) => ({
+          workouts: state.workouts.map((w) => (w.id === id ? { ...w, ...updates } : w)),
+        }));
+      },
+
+      deleteWorkout: (id) => {
+        set((state) => ({
+          workouts: state.workouts.filter((w) => w.id !== id),
+          gymDays: state.gymDays.map((d) => (d.workoutId === id ? { ...d, workoutId: undefined, hasWorkout: false } : d)),
+        }));
+      },
+
+      getWorkout: (id) => get().workouts.find((w) => w.id === id),
+
+      getWorkoutsByDate: (date) => get().workouts.filter((w) => w.date === date),
+
+      getWorkoutsByDateRange: (start, end) =>
+        get().workouts.filter((w) => w.date >= start && w.date <= end),
+
+      startWorkout: (name) => {
+        const workout: Workout = {
+          id: generateId(),
+          date: getTodayISO(),
+          name,
+          exercises: [],
+          startTime: new Date().toISOString(),
+          completed: false,
+        };
+        set((state) => ({
+          workouts: [workout, ...state.workouts],
+          currentWorkout: workout,
+        }));
+        return workout;
+      },
+
+      completeWorkout: (id) => {
+        const workout = get().workouts.find((w) => w.id === id);
+        if (workout) {
+          const endTime = new Date().toISOString();
+          const startTime = workout.startTime ? new Date(workout.startTime) : new Date();
+          const duration = Math.round((new Date(endTime).getTime() - startTime.getTime()) / 60000);
+
+          set((state) => ({
+            workouts: state.workouts.map((w) =>
+              w.id === id ? { ...w, completed: true, endTime, duration } : w
+            ),
+            currentWorkout: state.currentWorkout?.id === id ? null : state.currentWorkout,
+            gymDays: state.gymDays.map((d) =>
+              d.date === workout.date ? { ...d, hasWorkout: true, workoutId: id } : d
+            ),
+          }));
+        }
+      },
+
+      addExerciseToWorkout: (workoutId, exerciseId) => {
+        const exercise = get().getExercise(exerciseId);
+        if (!exercise) return;
+
+        const workout = get().workouts.find((w) => w.id === workoutId);
+        if (!workout) return;
+
+        const newExercise: WorkoutExercise = {
+          id: generateId(),
+          exerciseId,
+          name: exercise.name,
+          category: exercise.category,
+          muscleGroups: exercise.muscleGroups,
+          sets: [],
+          order: workout.exercises.length,
+        };
+
+        set((state) => ({
+          workouts: state.workouts.map((w) =>
+            w.id === workoutId
+              ? { ...w, exercises: [...w.exercises, newExercise] }
+              : w
+          ),
+        }));
+      },
+
+      removeExerciseFromWorkout: (workoutId, exerciseId) => {
+        set((state) => ({
+          workouts: state.workouts.map((w) =>
+            w.id === workoutId
+              ? {
+                  ...w,
+                  exercises: w.exercises
+                    .filter((e) => e.id !== exerciseId)
+                    .map((e, idx) => ({ ...e, order: idx }))
+                }
+              : w
+          ),
+        }));
+      },
+
+      updateWorkoutExercise: (workoutId, exerciseId, updates) => {
+        set((state) => ({
+          workouts: state.workouts.map((w) =>
+            w.id === workoutId
+              ? {
+                  ...w,
+                  exercises: w.exercises.map((e) =>
+                    e.id === exerciseId ? { ...e, ...updates } : e
+                  )
+                }
+              : w
+          ),
+        }));
+      },
+
+      addSetToExercise: (workoutId, exerciseId, setData) => {
+        const newSet: ExerciseSet = {
+          ...setData,
+          id: generateId(),
+        };
+
+        set((state) => ({
+          workouts: state.workouts.map((w) =>
+            w.id === workoutId
+              ? {
+                  ...w,
+                  exercises: w.exercises.map((e) =>
+                    e.id === exerciseId
+                      ? { ...e, sets: [...e.sets, newSet] }
+                      : e
+                  )
+                }
+              : w
+          ),
+        }));
+      },
+
+      updateSet: (workoutId, exerciseId, setId, updates) => {
+        set((state) => ({
+          workouts: state.workouts.map((w) =>
+            w.id === workoutId
+              ? {
+                  ...w,
+                  exercises: w.exercises.map((e) =>
+                    e.id === exerciseId
+                      ? { ...e, sets: e.sets.map((s) => s.id === setId ? { ...s, ...updates } : s) }
+                      : e
+                  )
+                }
+              : w
+          ),
+        }));
+      },
+
+      deleteSet: (workoutId, exerciseId, setId) => {
+        set((state) => ({
+          workouts: state.workouts.map((w) =>
+            w.id === workoutId
+              ? {
+                  ...w,
+                  exercises: w.exercises.map((e) =>
+                    e.id === exerciseId
+                      ? { ...e, sets: e.sets.filter((s) => s.id !== setId) }
+                      : e
+                  )
+                }
+              : w
+          ),
+        }));
+      },
+
+      reorderExercises: (workoutId, exerciseIds) => {
+        set((state) => ({
+          workouts: state.workouts.map((w) => {
+            if (w.id !== workoutId) return w;
+            const exerciseMap = new Map(w.exercises.map((e) => [e.id, e]));
+            const reordered = exerciseIds.map((id, idx) => ({
+              ...exerciseMap.get(id)!,
+              order: idx
+            }));
+            return { ...w, exercises: reordered };
+          }),
+        }));
+      },
+
+      // Exercise actions
+      addCustomExercise: (exerciseData) => {
+        const exercise: Exercise = {
+          ...exerciseData,
+          id: generateId(),
+          isCustom: true,
+          createdAt: new Date().toISOString(),
+        };
+        set((state) => ({ exercises: [...state.exercises, exercise] }));
+        return exercise;
+      },
+
+      updateExercise: (id, updates) => {
+        set((state) => ({
+          exercises: state.exercises.map((e) => (e.id === id ? { ...e, ...updates } : e)),
+        }));
+      },
+
+      deleteCustomExercise: (id) => {
+        const exercise = get().exercises.find((e) => e.id === id);
+        if (exercise && exercise.isCustom) {
+          set((state) => ({ exercises: state.exercises.filter((e) => e.id !== id) }));
+        }
+      },
+
+      getExercise: (id) => get().exercises.find((e) => e.id === id),
+
+      getExercisesByCategory: (category) =>
+        get().exercises.filter((e) => e.category === category),
+
+      searchExercises: (query) => {
+        const lowerQuery = query.toLowerCase();
+        return get().exercises.filter(
+          (e) => e.name.toLowerCase().includes(lowerQuery) ||
+                 e.category.toLowerCase().includes(lowerQuery)
+        );
+      },
+
+      // Calendar actions
+      markGymDay: (date, workoutId) => {
+        set((state) => {
+          const exists = state.gymDays.find((d) => d.date === date);
+          if (exists) {
+            return {
+              gymDays: state.gymDays.map((d) =>
+                d.date === date ? { ...d, hasWorkout: true, workoutId } : d
+              ),
+            };
+          }
+          return {
+            gymDays: [...state.gymDays, { date, hasWorkout: true, workoutId }],
+          };
+        });
+      },
+
+      unmarkGymDay: (date) => {
+        set((state) => ({
+          gymDays: state.gymDays.filter((d) => d.date !== date),
+        }));
+      },
+
+      getGymDaysInMonth: (year, month) => {
+        const start = `${year}-${String(month).padStart(2, '0')}-01`;
+        const end = `${year}-${String(month).padStart(2, '0')}-31`;
+        return get().gymDays.filter((d) => d.date >= start && d.date <= end);
+      },
+
+      getGymDaysInYear: (year) => {
+        const start = `${year}-01-01`;
+        const end = `${year}-12-31`;
+        return get().gymDays.filter((d) => d.date >= start && d.date <= end);
+      },
+
+      getStreak: () => {
+        const days = get().gymDays.filter((d) => d.hasWorkout).map((d) => d.date).sort().reverse();
+        if (days.length === 0) return 0;
+
+        let streak = 0;
+        const today = getTodayISO();
+        let checkDate = today;
+
+        // If today is a gym day, start from today
+        const hasToday = days.includes(today);
+        if (!hasToday) {
+          // Check yesterday
+          const yesterday = formatDate(new Date(Date.now() - 86400000));
+          if (!days.includes(yesterday)) return 0;
+          checkDate = yesterday;
+        }
+
+        while (days.includes(checkDate)) {
+          streak++;
+          checkDate = formatDate(new Date(new Date(checkDate).getTime() - 86400000));
+        }
+
+        return streak;
+      },
+
+      getTotalGymDays: (year) => {
+        if (year) {
+          return get().gymDays.filter((d) => d.hasWorkout && d.date.startsWith(String(year))).length;
+        }
+        return get().gymDays.filter((d) => d.hasWorkout).length;
+      },
+
+      // Progress actions
+      getExerciseProgress: (exerciseId) => {
+        const workouts = get().workouts.filter((w) => w.completed);
+        const dataPoints: ExerciseProgress['dataPoints'] = [];
+
+        const exerciseWorkouts = workouts
+          .filter((w) => w.exercises.some((e) => e.exerciseId === exerciseId))
+          .sort((a, b) => a.date.localeCompare(b.date));
+
+        for (const workout of exerciseWorkouts) {
+          const exercise = workout.exercises.find((e) => e.exerciseId === exerciseId);
+          if (!exercise) continue;
+
+          const completedSets = exercise.sets.filter((s) => s.completed);
+          if (completedSets.length === 0) continue;
+
+          const maxWeight = Math.max(...completedSets.map((s) => s.weight));
+          const maxReps = Math.max(...completedSets.map((s) => s.reps));
+          const totalVolume = completedSets.reduce((sum, s) => sum + s.weight * s.reps, 0);
+          const estimated1RM = calculate1RM(maxWeight, maxReps);
+
+          dataPoints.push({
+            date: workout.date,
+            maxWeight,
+            totalVolume,
+            maxReps,
+            estimated1RM,
+          });
+        }
+
+        const exercise = get().getExercise(exerciseId);
+        return {
+          exerciseId,
+          exerciseName: exercise?.name || 'Unknown',
+          dataPoints,
+        };
+      },
+
+      getAllProgress: () => {
+        const exercises = get().exercises;
+        return exercises.map((e) => get().getExerciseProgress(e.id)).filter((p) => p.dataPoints.length > 0);
+      },
+
+      getPersonalRecords: (exerciseId) => {
+        const progress = get().getExerciseProgress(exerciseId);
+        if (progress.dataPoints.length === 0) {
+          return { maxWeight: 0, maxReps: 0, maxVolume: 0, estimated1RM: 0 };
+        }
+
+        return {
+          maxWeight: Math.max(...progress.dataPoints.map((d) => d.maxWeight)),
+          maxReps: Math.max(...progress.dataPoints.map((d) => d.maxReps)),
+          maxVolume: Math.max(...progress.dataPoints.map((d) => d.totalVolume)),
+          estimated1RM: Math.max(...progress.dataPoints.map((d) => d.estimated1RM)),
+        };
+      },
+
+      // Settings actions
+      updateSettings: (newSettings) => {
+        set((state) => ({ settings: { ...state.settings, ...newSettings } }));
+      },
+
+      resetSettings: () => {
+        set({ settings: defaultSettings });
+      },
+
+      // Utility actions
+      exportData: () => {
+        const state = get();
+        return JSON.stringify({
+          workouts: state.workouts,
+          exercises: state.exercises.filter((e) => e.isCustom),
+          gymDays: state.gymDays,
+          settings: state.settings,
+        }, null, 2);
+      },
+
+      importData: (json) => {
+        try {
+          const data = JSON.parse(json);
+          set((state) => ({
+            workouts: data.workouts || state.workouts,
+            exercises: [...DEFAULT_EXERCISES, ...(data.exercises || [])],
+            gymDays: data.gymDays || state.gymDays,
+            settings: { ...state.settings, ...data.settings },
+          }));
+        } catch (e) {
+          console.error('Failed to import data:', e);
+        }
+      },
+
+      clearAllData: () => {
+        set({
+          workouts: [],
+          currentWorkout: null,
+          exercises: DEFAULT_EXERCISES,
+          gymDays: [],
+          settings: defaultSettings,
+        });
+      },
+    }),
+    {
+      name: 'gym-tracker-storage',
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        workouts: state.workouts,
+        exercises: state.exercises.filter((e) => e.isCustom),
+        gymDays: state.gymDays,
+        settings: state.settings,
+      }),
+    }
+  )
+);

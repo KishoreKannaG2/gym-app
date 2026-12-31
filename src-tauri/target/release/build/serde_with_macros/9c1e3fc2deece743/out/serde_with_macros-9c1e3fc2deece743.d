@@ -1,0 +1,8 @@
+/Users/sunderganesan/gym-app/src-tauri/target/release/build/serde_with_macros/9c1e3fc2deece743/out/serde_with_macros-9c1e3fc2deece743.d: /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/lib.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/apply.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/lazy_bool.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/utils.rs
+
+/Users/sunderganesan/gym-app/src-tauri/target/release/build/serde_with_macros/9c1e3fc2deece743/out/libserde_with_macros-9c1e3fc2deece743.dylib: /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/lib.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/apply.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/lazy_bool.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/utils.rs
+
+/Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/lib.rs:
+/Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/apply.rs:
+/Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/lazy_bool.rs:
+/Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde_with_macros-3.25.0/src/utils.rs:

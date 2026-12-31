@@ -1,0 +1,14 @@
+/Users/sunderganesan/gym-app/src-tauri/target/release/build/serde/8c3de8260c5f1a4c/out/serde-8c3de8260c5f1a4c.d: /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs /Users/sunderganesan/gym-app/src-tauri/target/release/build/serde/ecc8b5746892ead2/out/private.rs
+
+/Users/sunderganesan/gym-app/src-tauri/target/release/build/serde/8c3de8260c5f1a4c/out/libserde-8c3de8260c5f1a4c.rlib: /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs /Users/sunderganesan/gym-app/src-tauri/target/release/build/serde/ecc8b5746892ead2/out/private.rs
+
+/Users/sunderganesan/gym-app/src-tauri/target/release/build/serde/8c3de8260c5f1a4c/out/libserde-8c3de8260c5f1a4c.rmeta: /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs /Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs /Users/sunderganesan/gym-app/src-tauri/target/release/build/serde/ecc8b5746892ead2/out/private.rs
+
+/Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs:
+/Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs:
+/Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs:
+/Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs:
+/Users/sunderganesan/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs:
+/Users/sunderganesan/gym-app/src-tauri/target/release/build/serde/ecc8b5746892ead2/out/private.rs:
+
+# env-dep:OUT_DIR=/Users/sunderganesan/gym-app/src-tauri/target/release/build/serde/ecc8b5746892ead2/out
